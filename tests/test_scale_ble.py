@@ -127,30 +127,75 @@ def test_sig_weight_measurement_ignores_invalid_timestamp():
     assert result["weight_kg"] == 112.08
 
 
-def test_mi_scale_layouts_and_rejections():
-    v1 = bytes([0x00, 0x90, 0x57] + [0] * 7)
-    v2 = bytes([0x20] + [0] * 8 + [0x50, 0x01, 0x90, 0x57])
+# Frames and expected values from KristianP26/ble-scale-sync, which reverse
+# engineered both Xiaomi layouts.
+V2_STABLE_75KG = "0220ea0701010c00000000983a"
+V2_STABLE_75KG_IMPEDANCE = "0222ea0701010c0000f401983a"
+V2_POUNDS = "0322ea0701010c0000f4019740"
+V2_JIN = "0262ea0701010c0000f401b036"
+V2_UNSTABLE = "0200ea0701010c00000000343a"
+V2_LOAD_REMOVED = "02a6b207010402371b4a02684c"
+V1_POUNDS = "238e4eea070818103913"
+V1_90KG = "226e46ea070818103913"
 
-    assert scale_ble.decode_mi_scale(v1) == {"weight_kg": 112.08}
-    assert scale_ble.decode_mi_scale(v2) == {
-        "weight_kg": 112.08,
-        "impedance_ohm": 336,
+
+def test_mi_scale_v2_layout():
+    assert scale_ble.decode_mi_scale_v2(bytes.fromhex(V2_STABLE_75KG)) == {
+        "weight_kg": 75.0,
         "stabilised": True,
     }
-    assert scale_ble.decode_mi_scale(bytes([0x02, 0x90, 0x57] + [0] * 7)) is None, "jin unit"
-    assert scale_ble.decode_mi_scale(bytes([0x00, 0x00, 0x00] + [0] * 7)) is None, "out of range"
-    assert scale_ble.decode_mi_scale(bytes([0x00] * 5)) is None, "unknown length"
+    assert scale_ble.decode_mi_scale_v2(bytes.fromhex(V2_STABLE_75KG_IMPEDANCE)) == {
+        "weight_kg": 75.0,
+        "stabilised": True,
+        "impedance_ohm": 500,
+    }
+    assert scale_ble.decode_mi_scale_v2(bytes.fromhex(V2_POUNDS))["weight_kg"] == pytest.approx(75.0, abs=0.01)
+    assert scale_ble.decode_mi_scale_v2(bytes.fromhex(V2_JIN))["weight_kg"] == 70.0
 
 
-def test_mi_scale_is_opt_in():
-    assert "mi-scale" not in scale_ble.DECODERS
+def test_mi_scale_v2_rejects_unusable_frames():
+    assert scale_ble.decode_mi_scale_v2(bytes.fromhex(V2_UNSTABLE)) is None, "still settling"
+    assert scale_ble.decode_mi_scale_v2(bytes.fromhex(V2_LOAD_REMOVED)) is None, "nobody on the scale"
+    assert scale_ble.decode_mi_scale_v2(bytes.fromhex("0220ea0701010c000000000000")) is None, "too light"
+    assert scale_ble.decode_mi_scale_v2(b"\x02\x20") is None, "wrong length"
+
+
+def test_mi_scale_legacy_layout():
+    assert scale_ble.decode_mi_scale_legacy(bytes.fromhex(V1_90KG)) == {
+        "weight_kg": 90.15,
+        "stabilised": True,
+    }
+    assert scale_ble.decode_mi_scale_legacy(bytes.fromhex(V1_POUNDS))["weight_kg"] == pytest.approx(91.2, abs=0.05)
+    assert scale_ble.decode_mi_scale_legacy(bytes.fromhex("32604eea070818103913"))["weight_kg"] == pytest.approx(
+        100.3, abs=0.05
+    )
+
+
+def test_mi_scale_legacy_rejects_unusable_frames():
+    assert scale_ble.decode_mi_scale_legacy(bytes.fromhex("036e46ea070818103913")) is None, "unstable"
+    assert scale_ble.decode_mi_scale_legacy(bytes.fromhex("a36e46ea070818103913")) is None, "load removed"
+    assert scale_ble.decode_mi_scale_legacy(bytes.fromhex("220000ea070818103913")) is None, "zero weight"
+    assert scale_ble.decode_mi_scale_legacy(bytes.fromhex(V1_90KG + "00")) is None, "wrong length"
+
+
+def test_service_uuids_match_in_short_and_full_forms():
+    assert scale_ble._uuid_matches("181b", scale_ble.BODY_COMPOSITION_UUID)
+    assert scale_ble._uuid_matches("0000181b-0000-1000-8000-00805f9b34fb", scale_ble.BODY_COMPOSITION_UUID)
+    assert scale_ble._uuid_matches("0000181b00001000800000805f9b34fb", scale_ble.BODY_COMPOSITION_UUID)
+    assert not scale_ble._uuid_matches("181d", scale_ble.BODY_COMPOSITION_UUID)
+
+
+def test_mi_scale_decoders_are_opt_in():
+    assert set(scale_ble.DECODERS) == set()
     with pytest.raises(scale_ble.BleError):
         scale_ble.enable_decoder("nope")
 
     scale_ble.enable_decoder("mi-scale")
     try:
-        advertisement = {"service_data": {scale_ble.BODY_COMPOSITION_UUID: "00905700000000000000"}}
-        assert scale_ble.decode(advertisement) == {"decoder": "mi-scale", "weight_kg": 112.08}
+        v2 = {"service_data": {scale_ble.BODY_COMPOSITION_UUID: V2_STABLE_75KG}}
+        v1 = {"service_data": {scale_ble.WEIGHT_SCALE_UUID: V1_90KG}}
+        assert scale_ble.decode(v2)["weight_kg"] == 75.0
+        assert scale_ble.decode(v1)["weight_kg"] == 90.15
     finally:
         scale_ble.DECODERS.pop("mi-scale")
 
@@ -179,16 +224,44 @@ def test_read_weight_falls_back_to_the_advertisement(monkeypatch):
         return [
             {
                 "address": "AA:BB",
-                "service_data": {scale_ble.BODY_COMPOSITION_UUID: "00905700000000000000"},
+                "service_data": {scale_ble.BODY_COMPOSITION_UUID: V2_STABLE_75KG},
             }
         ]
 
     monkeypatch.setattr(scale_ble, "_read_characteristic", no_characteristic)
     monkeypatch.setattr(scale_ble, "_discover", fake_discover)
 
-    reading = scale_ble.read_weight("aa:bb", decoder="mi-scale")
-    assert reading == {"decoder": "mi-scale", "weight_kg": 112.08}
-    scale_ble.DECODERS.pop("mi-scale", None)
+    reading = scale_ble.read_weight("aa:bb", decoder="mi-scale-v2")
+    assert reading == {"decoder": "mi-scale-v2", "weight_kg": 75.0, "stabilised": True}
+    scale_ble.DECODERS.pop("mi-scale-v2", None)
+
+
+def test_read_weight_retries_while_the_reading_settles(monkeypatch):
+    monkeypatch.setattr(scale_ble, "_require_bleak", lambda: None)
+
+    async def no_characteristic(address, timeout):
+        raise scale_ble.BleError("no 0x2A9D")
+
+    frames = [V2_UNSTABLE, V2_STABLE_75KG]
+    scans = []
+
+    async def fake_discover(timeout):
+        scans.append(timeout)
+        return [
+            {
+                "address": "AA:BB",
+                "service_data": {scale_ble.BODY_COMPOSITION_UUID: frames[min(len(scans) - 1, len(frames) - 1)]},
+            }
+        ]
+
+    monkeypatch.setattr(scale_ble, "_read_characteristic", no_characteristic)
+    monkeypatch.setattr(scale_ble, "_discover", fake_discover)
+
+    reading = scale_ble.read_weight("AA:BB", decoder="mi-scale-v2", timeout=6.0)
+
+    assert reading["weight_kg"] == 75.0
+    assert len(scans) == 2, "an unstable frame must be retried"
+    scale_ble.DECODERS.pop("mi-scale-v2", None)
 
 
 def test_read_weight_reports_missing_device_and_decoder(monkeypatch):

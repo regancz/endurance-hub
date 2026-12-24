@@ -82,7 +82,17 @@ Note: GitHub disables scheduled workflows on public repos after 60 days without 
 
 ## BLE scale
 
-`endurance scale-scan` lists nearby BLE devices with their advertised payloads, which is how you identify a scale. Decoding a broadcast into a weight needs a decoder verified against that exact model, so **no decoder is enabled by default** — an unverified guess can never write weights into the store. Register one with `scale_ble.register_decoder(...)` once you have a captured payload.
+`endurance scale-scan` lists nearby BLE devices with their advertised payloads, which is how you identify a scale. `endurance scale-read --address <addr> --decoder <name>` then reads one weight.
+
+Three decoders ship, none enabled by default — a wrong guess must never write weights into the store:
+
+| Decoder | Scale | Source of truth |
+|---|---|---|
+| `weight-measurement` | any scale exposing the SIG 0x2A9D characteristic | Bluetooth SIG spec |
+| `mi-scale-v2` | Xiaomi Mi Body Composition Scale 2 (13-byte frame, 0x181B) | reverse-engineering and captured frames in [KristianP26/ble-scale-sync](https://github.com/KristianP26/ble-scale-sync) |
+| `mi-scale-legacy` | Xiaomi Mi Smart Scale XMTZC04HM (10-byte frame, 0x181D) | same |
+
+`--decoder mi-scale` tries both Xiaomi layouts. Readings are only accepted when the frame is stable and someone is on the scale; `scale-read` retries while the reading settles. Register your own with `scale_ble.register_decoder(...)`.
 
 ## PostgreSQL
 
@@ -210,8 +220,11 @@ Adapters are fully mocked in tests; no test touches the network. Implemented fro
 
 - Garmin HRV / resting-HR payloads, Strava and Zwift activity shapes
 - Intervals.icu event payloads for plan commits
-- the PostgreSQL backend (covered against a fake driver, not a server)
-- the `mi-scale` BLE decoder (the SIG 0x2A9D decoder follows the spec)
+- the PostgreSQL backend beyond the integration test: run
+  `ENDURANCE_HUB_TEST_DSN=postgresql://... pytest tests/test_postgres_integration.py`
+  against a scratch database
+- the Xiaomi BLE decoders on your own scale model (they are checked against
+  ble-scale-sync's captured frames, not against your hardware)
 
 `endurance sync --dry-run`, `endurance plan-commit --dry-run` and `endurance scale-scan` show exactly what would be read or written.
 

@@ -56,6 +56,8 @@ class FakeIntervals:
         self.event_records = events or []
         self.fail_wellness = fail_wellness
         self.puts = []
+        self.upserts = []
+        self.deletes = []
 
     def wellness(self, oldest, newest):
         if self.fail_wellness:
@@ -71,6 +73,14 @@ class FakeIntervals:
     def put_wellness(self, date, payload):
         self.puts.append((date, dict(payload)))
         return {}
+
+    def upsert_events(self, events):
+        self.upserts.append(list(events))
+        return list(events)
+
+    def delete_events(self, external_ids):
+        self.deletes.append(list(external_ids))
+        return len(external_ids)
 
 
 class FakeXiaomi:
