@@ -83,6 +83,22 @@ def test_tools_read_the_selected_athlete(tmp_path, ownership):
     assert hrv_for("bob") == 70
 
 
+def test_registry_creates_the_parent_directory(tmp_path, ownership):
+    from endurance_hub.mcp_server import Registry
+
+    config = {
+        "garmin": {"email": "a@b.c", "password": "x", "domain": "COM"},
+        "intervals_icu": {"user_id": "0", "api_key": "k"},
+        "athletes": {"alice": {"db": str(tmp_path / "nested" / "alice.db")}},
+    }
+    registry = Registry(config, "ownership.yaml")
+
+    store = registry.store("alice")
+    store.apply_wellness_field("2026-12-24", "hrv", 48, "intervals", FETCHED, registry.ownership)
+
+    assert (tmp_path / "nested" / "alice.db").exists()
+
+
 def test_write_tools_are_hidden_by_default(tmp_path):
     assert _tool_names(build_server(_write_config(tmp_path))) == READ_TOOLS
 

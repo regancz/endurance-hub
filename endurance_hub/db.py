@@ -288,6 +288,17 @@ class PostgresBackend(Backend):
         self._conn.commit()
 
 
+def ensure_parent(target: str) -> None:
+    """Create the parent directory of a SQLite target; DSNs need nothing."""
+    if is_postgres(target):
+        return
+    import os
+
+    directory = os.path.dirname(target)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+
+
 def connect(target: str) -> Backend:
     """Open a backend for a SQLite path or a PostgreSQL DSN."""
     if is_postgres(target):

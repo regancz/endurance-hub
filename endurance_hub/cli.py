@@ -7,7 +7,7 @@ import os
 import sys
 
 from .config import ConfigError, load_config
-from .db import is_postgres
+from .db import ensure_parent
 from .ownership import Ownership, OwnershipError
 from .profiles import ProfileError, athlete_ids, default_athlete, resolve
 from .service import query, recovery
@@ -29,8 +29,7 @@ from .sync import run_sync
 
 
 def _open_store(target: str) -> Store:
-    if not is_postgres(target):
-        os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+    ensure_parent(target)
     return Store(target)
 
 
@@ -42,13 +41,18 @@ def _load(args):
     return profile, ownership, _open_store(profile["db"])
 
 
+def _writeback_athlete(config: dict, athlete: str | None) -> str | None:
+    """Tokens belong to the profile when profiles exist, otherwise to the top level."""
+    return athlete if config.get("athletes") else None
+
+
 def _selected_athletes(config: dict, requested: str | None) -> list[str | None]:
     if requested == "all":
         return athlete_ids(config)
     return [requested]
 
 
-def _sync_profile(profile: dict, ownership, args) -> int:
+def _sync_profile(profile: dict, ownership, args, writeback_athlete: str | None) -> int:
     store = _open_store(profile["db"])
     try:
         try:
@@ -76,7 +80,7 @@ def _sync_profile(profile: dict, ownership, args) -> int:
             days=args.days,
             dry_run=args.dry_run,
             config_path=args.config,
-            athlete=None if profile["athlete"] == "default" else profile["athlete"],
+            athlete=writeback_athlete,
         )
     finally:
         store.close()
@@ -116,7 +120,7 @@ def cmd_sync(args) -> int:
     failures = 0
     for athlete in _selected_athletes(config, args.athlete):
         profile = resolve(config, athlete)
-        failures += _sync_profile(profile, ownership, args)
+        failures += _sync_profile(profile, ownership, args, _writeback_athlete(config, profile["athlete"]))
     return 1 if failures else 0
 
 

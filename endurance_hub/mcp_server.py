@@ -11,6 +11,7 @@ import datetime
 import os
 
 from .config import load_config
+from .db import ensure_parent
 from .mcp_tools import get_activities, get_daily_snapshot, get_wellness_range
 from .ownership import Ownership
 from .profiles import resolve
@@ -43,6 +44,7 @@ class Registry:
         profile = self.profile(athlete)
         key = profile["athlete"]
         if key not in self._stores:
+            ensure_parent(profile["db"])
             self._stores[key] = Store(profile["db"])
         return self._stores[key]
 

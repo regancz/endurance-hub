@@ -53,6 +53,21 @@ def test_profiles_inherit_override_and_own_their_dataset():
     assert bob["intervals_icu"]["api_key"] == "z"
 
 
+def test_a_profile_merges_sections_instead_of_replacing_them():
+    config = validate(
+        {
+            **BASE,
+            "sync": {"days": 7, "write_back": False},
+            "athletes": {"alice": {"sync": {"days": 14}}},
+        },
+        require_sources=False,
+    )
+
+    sync = profiles.resolve(config, "alice")["sync"]
+
+    assert sync == {"days": 14, "write_back": False, "xiaomi_days": 30}
+
+
 def test_unknown_athlete_is_rejected():
     config = validate({**BASE, "athletes": {"alice": {}}}, require_sources=False)
     with pytest.raises(profiles.ProfileError):

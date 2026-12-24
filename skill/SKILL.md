@@ -9,7 +9,7 @@ description: 耐力训练教练。基于本地统一数据（Garmin / Intervals.
 
 ## 取数方式（按可用性选一种）
 
-1. MCP 工具（推荐）：`daily_snapshot` / `wellness_range` / `activities` / `race_readiness`
+1. MCP 工具（推荐）：`daily_snapshot` / `wellness_range` / `activities` / `race_readiness`；配置了多个 athlete 时，每个工具都接受 `athlete` 参数，缺省用默认 athlete
 2. 没有配 MCP 时用 CLI：`endurance snapshot --date YYYY-MM-DD`、`endurance race --event-date YYYY-MM-DD --distance-km N --sport cycling`
 
 ## 硬规则

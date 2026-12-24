@@ -144,6 +144,12 @@ def _multi_config(tmp_path):
     return str(path)
 
 
+def test_writeback_target_follows_the_config_shape():
+    assert cli._writeback_athlete({}, "default") is None
+    assert cli._writeback_athlete({"athletes": {"default": {}}}, "default") == "default"
+    assert cli._writeback_athlete({"athletes": {"bob": {}}}, "bob") == "bob"
+
+
 def test_doctor_lists_every_athlete(tmp_path, capsys):
     code = cli.main(
         ["--config", _multi_config(tmp_path), "--ownership", OWNERSHIP, "--athlete", "all", "doctor"]

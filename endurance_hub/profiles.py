@@ -46,7 +46,11 @@ def resolve(config: dict, athlete: str | None = None) -> dict:
         raise ProfileError(f"未知 athlete: {target}（可选: {', '.join(sorted(athletes))}）")
 
     merged = {key: value for key, value in config.items() if key not in RESERVED_KEYS}
-    merged.update(profile)
+    for key, value in profile.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **value}
+        else:
+            merged[key] = value
     merged["athlete"] = target
     # Profiles never share a dataset: an explicit per-athlete db wins, otherwise
     # each athlete gets its own file.
