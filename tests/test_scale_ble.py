@@ -264,6 +264,27 @@ def test_read_weight_retries_while_the_reading_settles(monkeypatch):
     scale_ble.DECODERS.pop("mi-scale-v2", None)
 
 
+def test_read_weight_fails_fast_without_a_decoder(monkeypatch):
+    monkeypatch.setattr(scale_ble, "_require_bleak", lambda: None)
+    scans = []
+
+    async def no_characteristic(address, timeout):
+        raise scale_ble.BleError("no 0x2A9D")
+
+    async def fake_discover(timeout):
+        scans.append(timeout)
+        return []
+
+    monkeypatch.setattr(scale_ble, "_read_characteristic", no_characteristic)
+    monkeypatch.setattr(scale_ble, "_discover", fake_discover)
+
+    with pytest.raises(scale_ble.BleError) as excinfo:
+        scale_ble.read_weight("AA:BB")
+
+    assert "解码器" in str(excinfo.value)
+    assert scans == [], "nothing can be decoded, so scanning is pointless"
+
+
 def test_read_weight_reports_missing_device_and_decoder(monkeypatch):
     monkeypatch.setattr(scale_ble, "_require_bleak", lambda: None)
 

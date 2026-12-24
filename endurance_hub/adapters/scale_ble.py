@@ -265,6 +265,11 @@ def read_weight(address: str, timeout: float = 15.0, decoder: str | None = None)
 
     if decoder:
         enable_decoder(decoder)
+    elif not DECODERS:
+        raise BleError(
+            "没有可用的广播解码器：先用 endurance scale-scan 确认型号，"
+            "再带 --decoder 重试（例如 mi-scale-v2）"
+        )
 
     # A scale keeps advertising while you stand on it, so take the last frame
     # and retry while it is still settling.

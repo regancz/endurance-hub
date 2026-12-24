@@ -10,9 +10,9 @@ import logging
 import requests
 
 from ..sports import canonical_sport
+from ..timeutil import iso_seconds
 
 _LOGGER = logging.getLogger(__name__)
-from ..timeutil import iso_seconds
 
 SOURCE = "intervals"
 BASE_URL = "https://intervals.icu/api/v1"
