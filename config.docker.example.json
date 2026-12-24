@@ -1,0 +1,22 @@
+{
+  "db": "/data/endurance-hub.db",
+  "web": {
+    "host": "0.0.0.0",
+    "port": 8787
+  },
+  "garmin": {
+    "email": "YOUR_GARMIN_EMAIL",
+    "password": "YOUR_GARMIN_PASSWORD",
+    "domain": "COM",
+    "tokenstore": "/data/garmin_tokens"
+  },
+  "intervals_icu": {
+    "user_id": "0",
+    "api_key": "YOUR_INTERVALS_ICU_API_KEY"
+  },
+  "sync": {
+    "days": 7,
+    "write_back": true,
+    "xiaomi_days": 30
+  }
+}

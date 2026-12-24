@@ -105,6 +105,16 @@ pip install -e ".[postgres,garmin,mcp]"
 
 The store keeps one connection per thread and writes `?` placeholders; the PostgreSQL backend translates them and applies its own schema. Both dialects declare the same tables and columns, and that parity is asserted in the tests. The PostgreSQL path has **not** been exercised against a live server in this environment — the adapter is covered by tests against a fake driver.
 
+## Docker
+
+```bash
+cp config.docker.example.json data/config.json   # fill in credentials
+docker compose up -d --build
+open http://localhost:8787
+```
+
+The image installs `.[garmin,mcp,zwift]`, runs from `/data` (mounted from `./data`) and starts `endurance serve` on 0.0.0.0:8787. The dashboard has no auth, so keep the port on localhost or behind a reverse proxy.
+
 ## Multiple athletes
 
 Each athlete gets its own dataset — profiles never share a store. A profile inherits the top-level config and overrides what it needs; without an explicit `db` it gets `data/<id>.db`. See `config.multi.example.json`.

@@ -18,6 +18,7 @@ WORKDIR /data
 ENV ENDURANCE_HUB_CONFIG=/data/config.json \
     ENDURANCE_HUB_OWNERSHIP=/app/ownership.yaml
 
-# Put config.json in ./data and point its "db" at /data/endurance-hub.db.
+# Copy config.docker.example.json to ./data/config.json and fill it in; it already
+# points "db" and the Garmin tokenstore at the /data volume.
 ENTRYPOINT ["endurance", "--config", "/data/config.json", "--ownership", "/app/ownership.yaml"]
 CMD ["serve", "--host", "0.0.0.0", "--port", "8787"]
