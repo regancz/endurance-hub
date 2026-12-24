@@ -12,6 +12,9 @@ RUN pip install --no-cache-dir ".[garmin,mcp,zwift]"
 VOLUME ["/data"]
 EXPOSE 8787
 
+# Run from the volume so a relative "db" path in config.json lands in /data.
+WORKDIR /data
+
 ENV ENDURANCE_HUB_CONFIG=/data/config.json \
     ENDURANCE_HUB_OWNERSHIP=/app/ownership.yaml
 

@@ -217,17 +217,22 @@ def cmd_scale_read(args) -> int:
     config, ownership, store = _load(args)
     try:
         result = record_reading(store, ownership, reading)
-        pushed = False
-        if args.push:
-            build_garmin(config).push_body_composition(result["record"])
-            pushed = True
     finally:
         store.close()
 
     print(
         f"scale-read: decoder={reading.get('decoder')} weight={reading['weight_kg']}kg "
-        f"date={result['local_date']} wellness={sorted(result['wellness'])} pushed={pushed}"
+        f"date={result['local_date']} wellness={sorted(result['wellness'])}"
     )
+    if not args.push:
+        return 0
+
+    try:
+        build_garmin(config).push_body_composition(result["record"])
+    except Exception as e:
+        print(f"读数已保存，但推送到 Garmin 失败: {e}", file=sys.stderr)
+        return 1
+    print("pushed to Garmin")
     return 0
 
 

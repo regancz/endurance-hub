@@ -18,7 +18,7 @@ def record_reading(store, ownership, reading: dict, fetched_at: str | None = Non
     measured = reading.get("measured_at")
     try:
         moment = datetime.datetime.fromisoformat(measured) if measured else datetime.datetime.now()
-    except ValueError:
+    except (TypeError, ValueError):
         moment = datetime.datetime.now()
     ts = int(moment.timestamp())
     local_date = datetime.date.fromtimestamp(ts).isoformat()

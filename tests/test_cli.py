@@ -59,6 +59,46 @@ def test_sync_rejects_a_non_positive_window(tmp_path, capsys):
     assert "--days 必须 >= 1" in capsys.readouterr().err
 
 
+def test_scale_read_stores_the_reading(tmp_path, monkeypatch, capsys):
+    from endurance_hub.adapters import scale_ble
+
+    monkeypatch.setattr(
+        scale_ble,
+        "read_weight",
+        lambda address, timeout=15.0, decoder=None: {
+            "decoder": "weight-measurement",
+            "weight_kg": 71.2,
+            "measured_at": "2026-12-24T07:30:00",
+        },
+    )
+
+    assert _run(tmp_path, "scale-read", "--address", "AA:BB") == 0
+
+    output = capsys.readouterr().out
+    assert "weight=71.2kg" in output and "date=2026-12-24" in output
+
+
+def test_scale_read_keeps_the_reading_when_the_push_fails(tmp_path, monkeypatch, capsys):
+    from endurance_hub.adapters import scale_ble
+
+    monkeypatch.setattr(
+        scale_ble,
+        "read_weight",
+        lambda address, timeout=15.0, decoder=None: {"decoder": "mi-scale", "weight_kg": 70.0},
+    )
+
+    def boom(config):
+        raise RuntimeError("garmin login failed")
+
+    monkeypatch.setattr(cli, "build_garmin", boom)
+
+    assert _run(tmp_path, "scale-read", "--address", "AA:BB", "--push") == 1
+
+    captured = capsys.readouterr()
+    assert "读数已保存" in captured.err
+    assert "weight=70.0kg" in captured.out
+
+
 def test_race_command_rejects_a_past_event(tmp_path, capsys):
     assert _run(tmp_path, "race", "--event-date", "2020-01-01", "--distance-km", "42.2") == 1
     assert "无法评估" in capsys.readouterr().err

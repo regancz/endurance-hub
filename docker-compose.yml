@@ -1,7 +1,7 @@
 services:
   endurance-hub:
     build: .
-    image: endurance-hub:0.4.0
+    image: endurance-hub:latest
     ports:
       - "8787:8787"
     volumes:
