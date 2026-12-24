@@ -1,10 +1,11 @@
-"""SQLite store: one unified dataset plus field-level provenance."""
+"""Unified store with field-level provenance, on SQLite or PostgreSQL."""
 
 import contextlib
 import datetime
 import json
-import sqlite3
 import threading
+
+from .db import Backend, SQLITE_SCHEMA, connect
 
 WELLNESS_COLUMNS = {
     "restingHR": "resting_hr",
@@ -22,97 +23,7 @@ WELLNESS_COLUMNS = {
     "rampRate": "ramp_rate",
 }
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS wellness_daily (
-  local_date       TEXT PRIMARY KEY,
-  resting_hr       REAL,
-  hrv              REAL,
-  sleep_secs       REAL,
-  sleep_score      REAL,
-  avg_sleeping_hr  REAL,
-  respiration      REAL,
-  readiness        REAL,
-  weight_kg        REAL,
-  body_fat_pct     REAL,
-  steps            REAL,
-  ctl              REAL,
-  atl              REAL,
-  ramp_rate        REAL,
-  updated_at       TEXT
-);
-
-CREATE TABLE IF NOT EXISTS field_provenance (
-  table_name  TEXT NOT NULL,
-  row_key     TEXT NOT NULL,
-  field       TEXT NOT NULL,
-  source      TEXT NOT NULL,
-  fetched_at  TEXT NOT NULL,
-  PRIMARY KEY (table_name, row_key, field)
-);
-
-CREATE TABLE IF NOT EXISTS activities (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  source        TEXT NOT NULL,
-  source_id     TEXT NOT NULL,
-  start_utc     TEXT,
-  local_date    TEXT,
-  sport         TEXT,
-  name          TEXT,
-  duration_s    REAL,
-  distance_m    REAL,
-  tss           REAL,
-  avg_hr        REAL,
-  max_hr        REAL,
-  avg_power     REAL,
-  duplicate_of  INTEGER,
-  raw_json      TEXT,
-  fetched_at    TEXT,
-  UNIQUE (source, source_id)
-);
-
-CREATE TABLE IF NOT EXISTS body_composition (
-  id              INTEGER PRIMARY KEY AUTOINCREMENT,
-  source          TEXT NOT NULL,
-  ts_utc          INTEGER NOT NULL,
-  local_date      TEXT,
-  weight_kg       REAL,
-  body_fat_pct    REAL,
-  muscle_mass_kg  REAL,
-  body_water_pct  REAL,
-  bone_mass_kg    REAL,
-  basal_met       REAL,
-  metabolic_age   REAL,
-  visceral_fat    REAL,
-  bmi             REAL,
-  raw_json        TEXT,
-  fetched_at      TEXT,
-  UNIQUE (source, ts_utc)
-);
-
-CREATE TABLE IF NOT EXISTS events (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  external_id   TEXT NOT NULL UNIQUE,
-  local_date    TEXT,
-  category      TEXT,
-  sport         TEXT,
-  name          TEXT,
-  description   TEXT,
-  source        TEXT,
-  sync_status   TEXT,
-  payload_json  TEXT,
-  updated_at    TEXT
-);
-
-CREATE TABLE IF NOT EXISTS sync_state (
-  adapter      TEXT NOT NULL,
-  resource     TEXT NOT NULL,
-  watermark    TEXT,
-  last_ok_at   TEXT,
-  last_error   TEXT,
-  retry_count  INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (adapter, resource)
-);
-"""
+SCHEMA = SQLITE_SCHEMA
 
 ACTIVITY_FIELDS = (
     "start_utc", "local_date", "sport", "name",
@@ -147,26 +58,25 @@ def _duration_close(a, b, pct):
 
 
 class Store:
-    """SQLite store with one connection per thread, so the dashboard can read
-    while a sync runs in another thread."""
+    """One connection per thread, so the dashboard can read while a sync runs.
 
-    def __init__(self, path: str):
-        self.path = path
+    `target` is a SQLite path or a PostgreSQL DSN.
+    """
+
+    def __init__(self, target: str):
+        self.target = target
+        self.path = target
         self._local = threading.local()
-        self._connections: list[sqlite3.Connection] = []
+        self._connections: list[Backend] = []
         self._lock = threading.Lock()
         self._defer_commit = False
-        self.conn.executescript(SCHEMA)
-        self.conn.commit()
+        self.conn.apply_schema()
 
     @property
-    def conn(self) -> sqlite3.Connection:
+    def conn(self) -> Backend:
         conn = getattr(self._local, "conn", None)
         if conn is None:
-            # Each thread gets its own connection; check_same_thread is disabled
-            # only so close() can release connections created by other threads.
-            conn = sqlite3.connect(self.path, check_same_thread=False)
-            conn.row_factory = sqlite3.Row
+            conn = connect(self.target)
             self._local.conn = conn
             with self._lock:
                 self._connections.append(conn)

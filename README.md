@@ -41,7 +41,7 @@ Credentials stay in `config.json`, which is git-ignored. Nothing is uploaded any
 | Zwift | activities from local FIT files | — |
 | Xiaomi scale | weigh-ins (cloud token) | weigh-ins to Garmin |
 
-Optional extras: `garmin` (garminconnect), `zwift` (fitparse), `ble` (bleak), `mcp`.
+Optional extras: `garmin` (garminconnect), `zwift` (fitparse), `ble` (bleak), `mcp`, `postgres` (psycopg).
 
 ## The idea that makes it different: field ownership
 
@@ -64,6 +64,7 @@ Each stored field keeps `source` and `fetched_at`, so any number can be traced: 
 
 | Key | Default | Meaning |
 |---|---|---|
+| `db` | `data/endurance-hub.db` | SQLite path, or a PostgreSQL DSN such as `postgresql://user:pw@host/db` |
 | `sync.days` | 7 | how many days back to sync |
 | `sync.write_back` | true | push owned fields to Intervals.icu |
 | `sync.xiaomi_days` | 30 | how far back scale weigh-ins are pushed to Garmin (older ones are still stored locally) |
@@ -82,6 +83,17 @@ Note: GitHub disables scheduled workflows on public repos after 60 days without 
 ## BLE scale
 
 `endurance scale-scan` lists nearby BLE devices with their advertised payloads, which is how you identify a scale. Decoding a broadcast into a weight needs a decoder verified against that exact model, so **no decoder is enabled by default** — an unverified guess can never write weights into the store. Register one with `scale_ble.register_decoder(...)` once you have a captured payload.
+
+## PostgreSQL
+
+Point `db` at a DSN and install the extra:
+
+```bash
+pip install -e ".[postgres,garmin,mcp]"
+# config.json: "db": "postgresql://user:pw@host/endurance"
+```
+
+The store keeps one connection per thread and writes `?` placeholders; the PostgreSQL backend translates them and applies its own schema. Both dialects declare the same tables and columns, and that parity is asserted in the tests. The PostgreSQL path has **not** been exercised against a live server in this environment — the adapter is covered by tests against a fake driver.
 
 ## Training plans (propose → confirm → commit)
 
