@@ -33,7 +33,7 @@ def parse_any_float(v):
     if isinstance(v, str):
         try:
             return float(v)
-        except:
+        except Exception:
             return 0.0
     return 0.0
 
@@ -46,7 +46,7 @@ def parse_any_int(v):
     if isinstance(v, str):
         try:
             return int(float(v))
-        except:
+        except Exception:
             return 0
     return 0
 
@@ -63,7 +63,7 @@ def unmarshal_scale_data(items):
 
         try:
             v2 = json.loads(raw_data_str)
-        except:
+        except Exception:
             continue
 
         w = {}
@@ -114,7 +114,7 @@ def unmarshal_scale_data(items):
                     w['VisceralFat'] = parse_any_int(v3.get("vfl"))
                     w['BasalMetabolism'] = parse_any_int(v3.get("bmr"))
                     w['BodyScore'] = parse_any_int(v3.get("sbc"))
-                except:
+                except Exception:
                     pass
 
         weights.append(w)
@@ -147,8 +147,8 @@ def unmarshal_fitness_data(data_list):
 
         try:
             value_data = json.loads(value_str)
-        except:
-            _LOGGER.warning(f"Failed to parse value data: {value_str}")
+        except Exception:
+            _LOGGER.warning("Failed to parse value data: %s", value_str)
             continue
 
         w = {}
@@ -354,7 +354,7 @@ class XiaomiClient:
             # Sometimes it might not be encrypted or just error json
             try:
                 return json.loads(resp.text)
-            except:
+            except Exception:
                 return resp.text
 
     def get_fitness_data_by_time(self, key="weight", start_time=1, end_time=None):
@@ -469,7 +469,7 @@ class XiaomiClient:
 
             try:
                 inner_resp = json.loads(resp_str)
-            except:
+            except Exception:
                 break
 
             if inner_resp.get("code") != 0:

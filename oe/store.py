@@ -1,5 +1,6 @@
 """SQLite store: one unified dataset plus field-level provenance."""
 
+import contextlib
 import datetime
 import json
 import sqlite3
@@ -154,6 +155,7 @@ class Store:
         self._local = threading.local()
         self._connections: list[sqlite3.Connection] = []
         self._lock = threading.Lock()
+        self._defer_commit = False
         self.conn.executescript(SCHEMA)
         self.conn.commit()
 
@@ -170,6 +172,31 @@ class Store:
                 self._connections.append(conn)
         return conn
 
+    def _commit(self) -> None:
+        if not self._defer_commit:
+            self.conn.commit()
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    @contextlib.contextmanager
+    def batch(self):
+        """Defer commits so a whole sync run writes once instead of per field.
+
+        An escaping exception rolls the run back; sync is idempotent, so the next
+        run rebuilds the same state.
+        """
+        previous = self._defer_commit
+        self._defer_commit = True
+        try:
+            yield
+            self.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+        finally:
+            self._defer_commit = previous
+
     def close(self) -> None:
         with self._lock:
             connections, self._connections = self._connections, []
@@ -180,6 +207,8 @@ class Store:
     # ---------- wellness ----------
 
     def read_field(self, date: str, field: str):
+        # Column names come from the fixed WELLNESS_COLUMNS whitelist, never from
+        # caller input, so interpolating them into SQL is safe.
         column = WELLNESS_COLUMNS[field]
         row = self.conn.execute(
             f"SELECT {column} AS v FROM wellness_daily WHERE local_date = ?", (date,)
@@ -208,7 +237,7 @@ class Store:
             "ON CONFLICT(table_name,row_key,field) DO UPDATE SET source=excluded.source, fetched_at=excluded.fetched_at",
             ("wellness", date, field, source, fetched_at),
         )
-        self.conn.commit()
+        self._commit()
         return True
 
     def peek_wellness_field(self, date, field, value, source, fetched_at, ownership) -> bool:
@@ -268,7 +297,7 @@ class Store:
                 fetched_at,
             ],
         )
-        self.conn.commit()
+        self._commit()
 
     def link_duplicates(self, ownership) -> int:
         """Mark cross-source duplicates; the highest-priority source stays canonical."""
@@ -321,7 +350,7 @@ class Store:
 
         self.conn.execute("UPDATE activities SET duplicate_of = NULL")
         self.conn.executemany("UPDATE activities SET duplicate_of = ? WHERE id = ?", updates)
-        self.conn.commit()
+        self._commit()
         return len(updates)
 
     # ---------- body composition ----------
@@ -336,7 +365,7 @@ class Store:
             + ", raw_json=excluded.raw_json, fetched_at=excluded.fetched_at",
             [source, *values, json.dumps(record.get("raw") or {}, ensure_ascii=False), fetched_at],
         )
-        self.conn.commit()
+        self._commit()
 
     # ---------- events ----------
 
@@ -351,13 +380,13 @@ class Store:
             "payload_json=excluded.payload_json, updated_at=excluded.updated_at",
             [*values, source, sync_status, json.dumps(record.get("payload") or {}, ensure_ascii=False), updated_at],
         )
-        self.conn.commit()
+        self._commit()
 
     def mark_event_synced(self, external_id: str, status: str) -> None:
         self.conn.execute(
             "UPDATE events SET sync_status = ? WHERE external_id = ?", (status, external_id)
         )
-        self.conn.commit()
+        self._commit()
 
     # ---------- sync state ----------
 
@@ -373,7 +402,7 @@ class Store:
             "retry_count = CASE WHEN excluded.last_error IS NULL THEN 0 ELSE sync_state.retry_count + 1 END",
             (adapter, resource, watermark, None if error else now, error, 0 if error is None else 1),
         )
-        self.conn.commit()
+        self._commit()
 
     def get_sync_state(self, adapter: str, resource: str) -> dict | None:
         row = self.conn.execute(

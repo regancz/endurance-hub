@@ -77,8 +77,9 @@ def parse_body_fat(raw):
 
 def parse_activity(raw: dict) -> dict:
     start_local = raw.get("startTimeLocal") or ""
+    activity_id = raw.get("activityId")
     return {
-        "source_id": str(raw.get("activityId")),
+        "source_id": None if activity_id is None else str(activity_id),
         "start_utc": iso_seconds(raw.get("startTimeGMT")),
         "local_date": start_local[:10] or None,
         "sport": (raw.get("activityType") or {}).get("typeKey"),

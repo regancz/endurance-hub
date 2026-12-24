@@ -46,7 +46,10 @@ def load_config(path: str) -> dict:
     write_back = sync.get("write_back", True)
     if not isinstance(write_back, bool):
         raise ConfigError("配置非法: sync.write_back 必须是布尔值")
-    config["sync"] = {"days": days, "write_back": write_back}
+    xiaomi_days = sync.get("xiaomi_days", 30)
+    if isinstance(xiaomi_days, bool) or not isinstance(xiaomi_days, int) or xiaomi_days < 1:
+        raise ConfigError("配置非法: sync.xiaomi_days 必须是 >= 1 的整数")
+    config["sync"] = {"days": days, "write_back": write_back, "xiaomi_days": xiaomi_days}
 
     xiaomi = config.get("xiaomi")
     if xiaomi is not None:
@@ -68,5 +71,7 @@ def update_xiaomi_token(path: str, token: dict) -> None:
     with open(path, encoding="utf-8") as handle:
         config = json.load(handle)
     config.setdefault("xiaomi", {})["token"] = token
-    with open(path, "w", encoding="utf-8") as handle:
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as handle:
         json.dump(config, handle, indent=2, ensure_ascii=False)
+    os.replace(tmp_path, path)

@@ -64,6 +64,12 @@ def test_parse_activity():
     assert record["tss"] == 80
 
 
+def test_missing_ids_stay_none():
+    assert garmin_adapter.parse_activity({})["source_id"] is None
+    assert icu.parse_activity({})["source_id"] is None
+    assert icu.parse_event({})["external_id"] is None
+
+
 class FakeGarminClient:
     def __init__(self):
         self.added = []

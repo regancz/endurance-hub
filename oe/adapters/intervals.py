@@ -37,8 +37,9 @@ def parse_wellness_day(raw: dict) -> dict:
 
 def parse_activity(raw: dict) -> dict:
     start_local = raw.get("start_date_local") or ""
+    activity_id = raw.get("id")
     return {
-        "source_id": str(raw.get("id")),
+        "source_id": None if activity_id is None else str(activity_id),
         "start_utc": iso_seconds(raw.get("start_date") or start_local),
         "local_date": start_local[:10] or None,
         "sport": raw.get("type"),
@@ -55,8 +56,9 @@ def parse_activity(raw: dict) -> dict:
 
 def parse_event(raw: dict) -> dict:
     start_local = raw.get("start_date_local") or ""
+    event_id = raw.get("external_id") or raw.get("id")
     return {
-        "external_id": str(raw.get("external_id") or raw.get("id")),
+        "external_id": None if event_id is None else str(event_id),
         "local_date": start_local[:10] or None,
         "category": raw.get("category"),
         "sport": raw.get("type"),

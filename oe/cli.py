@@ -23,19 +23,23 @@ def _load(args):
 
 
 def cmd_sync(args) -> int:
-    config, ownership, store = _load(args)
-    try:
-        garmin = build_garmin(config)
-        intervals = build_intervals(config)
-        xiaomi = build_xiaomi(config)
-    except SourceError as e:
-        print(f"数据源不可用: {e}", file=sys.stderr)
-        return 1
-    except Exception as e:
-        print(f"数据源初始化失败: {e}", file=sys.stderr)
+    if args.days is not None and args.days < 1:
+        print("--days 必须 >= 1", file=sys.stderr)
         return 1
 
+    config, ownership, store = _load(args)
     try:
+        try:
+            garmin = build_garmin(config)
+            intervals = build_intervals(config)
+            xiaomi = build_xiaomi(config)
+        except SourceError as e:
+            print(f"数据源不可用: {e}", file=sys.stderr)
+            return 1
+        except Exception as e:
+            print(f"数据源初始化失败: {e}", file=sys.stderr)
+            return 1
+
         report = run_sync(
             config,
             store,

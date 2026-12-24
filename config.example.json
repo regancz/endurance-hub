@@ -26,6 +26,7 @@
   },
   "sync": {
     "days": 7,
-    "write_back": true
+    "write_back": true,
+    "xiaomi_days": 30
   }
 }

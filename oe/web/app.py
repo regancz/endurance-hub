@@ -57,6 +57,11 @@ def make_handler(store):
 
 
 def serve(store, host: str = "127.0.0.1", port: int = 8787) -> None:
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print(
+            "警告：看板没有鉴权，绑定到非本机地址会把健康数据暴露给同网段设备。",
+            flush=True,
+        )
     server = ThreadingHTTPServer((host, port), make_handler(store))
     print(f"openendurance dashboard → http://{host}:{port}", flush=True)
     try:

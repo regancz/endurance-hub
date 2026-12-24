@@ -47,6 +47,16 @@ ctl:         { priority: [intervals], conflict: owner_wins }
 
 Each stored field keeps `source` and `fetched_at`, so any number can be traced: `oe snapshot --date 2026-12-24` prints the value, who wrote it and when.
 
+## Configuration
+
+| Key | Default | Meaning |
+|---|---|---|
+| `sync.days` | 7 | how many days back to sync |
+| `sync.write_back` | true | push owned fields to Intervals.icu |
+| `sync.xiaomi_days` | 30 | how far back scale weigh-ins are pushed to Garmin (older ones are still stored locally) |
+
+`oe sync --dry-run` writes nothing at all — no rows, no watermarks, no token refresh — and reports what would be written back.
+
 ## Recovery verdict
 
 Thresholds live in code (`oe/service/recovery.py`), not in a prompt, so results are reproducible:

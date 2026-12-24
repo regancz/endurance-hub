@@ -1,5 +1,6 @@
 import datetime
 
+import pytest
 from conftest import FakeGarmin, FakeIntervals, FakeXiaomi
 
 from oe.sync import run_sync
@@ -122,9 +123,66 @@ def test_dry_run_touches_nothing(store, ownership, today):
     )
 
     assert report["wellness"]["2026-12-24"]["readiness"]["value"] == 72
+    assert report["write_back_preview"]["2026-12-24"]["intervals"] == ["readiness"]
     assert store.get_wellness("2026-12-24")["readiness"]["value"] is None
     assert intervals.puts == []
     assert store.conn.execute("SELECT COUNT(*) FROM activities").fetchone()[0] == 0
+    assert store.all_sync_state() == [], "dry run must not record watermarks or errors"
+
+
+def test_dry_run_does_not_refresh_the_token(store, ownership, today, tmp_path):
+    config_path = tmp_path / "config.json"
+    config_path.write_text('{"xiaomi": {"token": {"userId": "1"}}}', encoding="utf-8")
+    xiaomi = FakeXiaomi(records=[], token={"userId": "2", "passToken": "new"})
+
+    run_sync(
+        CONFIG, store, ownership, xiaomi=xiaomi, today=today, dry_run=True, config_path=str(config_path)
+    )
+
+    assert '"userId": "1"' in config_path.read_text(encoding="utf-8")
+
+
+def test_empty_scale_history_is_not_an_error(store, ownership, today):
+    garmin = FakeGarmin()
+    report = run_sync(
+        CONFIG, store, ownership, garmin=garmin, xiaomi=FakeXiaomi(records=[]), today=today
+    )
+
+    assert report["body_composition"]["stored"] == 0
+    assert garmin.pushed == []
+    assert report["errors"] == []
+
+
+def test_old_weigh_ins_are_stored_but_not_pushed(store, ownership, today):
+    xiaomi = FakeXiaomi(
+        records=[
+            {"Timestamp": ts("2026-12-24"), "Weight": 71.2},
+            {"Timestamp": ts("2026-10-20"), "Weight": 73.0},
+        ]
+    )
+    garmin = FakeGarmin()
+
+    report = run_sync(
+        CONFIG, store, ownership, garmin=garmin, xiaomi=xiaomi, today=today
+    )
+
+    assert report["body_composition"]["stored"] == 2
+    assert [r["weight_kg"] for r in garmin.pushed] == [71.2]
+
+
+def test_watermark_is_not_advanced_when_a_day_fails(store, ownership, today):
+    garmin = FakeGarmin(metrics={"2026-12-24": {"readiness": 72}}, fail_dates={"2026-12-23"})
+
+    run_sync(CONFIG, store, ownership, garmin=garmin, today=today)
+
+    assert store.get_sync_state("garmin", "wellness") is None
+    assert store.get_sync_state("garmin", "wellness:2026-12-23")["last_error"]
+
+
+def test_days_must_be_positive(store, ownership, today):
+    for bad in (0, -1, True):
+        with pytest.raises(ValueError):
+            run_sync(CONFIG, store, ownership, days=bad, today=today)
 
 
 def test_cross_source_duplicates_are_linked(store, ownership, today):
