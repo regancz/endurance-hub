@@ -56,6 +56,28 @@ def test_trends_and_sources_pages(store, ownership):
     assert "garmin" in sources_page and "最近采集" in sources_page
 
 
+def test_race_routes(store, ownership):
+    store.apply_wellness_field("2026-12-24", "ctl", 70, "intervals", FETCHED, ownership)
+    server, base = _serve(store)
+    try:
+        for path in ("/race", "/race/2027-03-01/100/cycling"):
+            status, body = _get(base + path)
+            assert status == 200, path
+            assert "赛事" in body
+
+        try:
+            _get(base + "/race/not-a-date/100/cycling")
+            raise AssertionError("expected 404")
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
+
+        status, body = _get(base + "/race/2027-03-01/100")
+        assert status == 200 and "地址后加上赛事信息" in body
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def _serve(store):
     server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(store))
     thread = threading.Thread(target=server.serve_forever, daemon=True)

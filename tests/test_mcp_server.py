@@ -9,7 +9,7 @@ from endurance_hub.mcp_server import build_server
 from endurance_hub.store import Store
 
 FETCHED = "2026-12-24T00:00:00"
-READ_TOOLS = {"daily_snapshot", "wellness_range", "activities"}
+READ_TOOLS = {"daily_snapshot", "wellness_range", "activities", "race_readiness"}
 WRITE_TOOLS = {
     "propose_training_plan",
     "commit_training_plan",

@@ -1,5 +1,6 @@
 """HTML rendering for the read-only dashboard. Pure functions, easy to test."""
 
+import datetime
 import html
 
 CSS = """
@@ -27,8 +28,16 @@ th { color:var(--muted); font-weight:600; font-size:13px; }
 
 NAV = (
     '<nav><a href="/">今日</a><a href="/trends">趋势</a>'
-    '<a href="/activities">活动</a><a href="/sources">数据源</a></nav>'
+    '<a href="/activities">活动</a><a href="/race">赛事</a><a href="/sources">数据源</a></nav>'
 )
+
+RACE_LEVEL_CLASS = {"ready": "green", "nearly": "yellow", "behind": "red"}
+COMPONENT_LABELS = {
+    "coverage": "长距离覆盖",
+    "fitness": "体能",
+    "consistency": "训练一致性",
+    "freshness": "数据新鲜度",
+}
 
 FIELD_LABELS = {
     "restingHR": "静息心率", "hrv": "HRV", "sleepSecs": "睡眠时长", "sleepScore": "睡眠评分",
@@ -55,6 +64,55 @@ def layout(title: str, body: str) -> str:
 
 def badge(level: str) -> str:
     return f'<span class="badge {esc(level)}">{esc(level)}</span>'
+
+
+def race_badge(level: str) -> str:
+    return badge(RACE_LEVEL_CLASS.get(level, "unknown"))
+
+
+def _list(items: list[str], empty: str) -> str:
+    if not items:
+        return f'<p class="empty">{esc(empty)}</p>'
+    return "<ul>" + "".join(f"<li>{esc(item)}</li>" for item in items) + "</ul>"
+
+
+def race_page(report: dict) -> str:
+    event = report["event"]
+    rows = [
+        [
+            esc(COMPONENT_LABELS.get(component["name"], component["name"])),
+            esc(f"{component['score']:.2f}"),
+            esc(component["note"]),
+        ]
+        for component in report["components"]
+    ]
+    body = (
+        "<h1>赛事准备度</h1>"
+        f'<p class="card">{race_badge(report["level"])} score {esc(report["score"])}/100'
+        f'<br><span class="muted">{esc(event["date"])} · {esc(event["sport"])} · '
+        f'{event["distance_m"] / 1000:.1f} km · {esc(report["weeks_to_event"])} 周后</span></p>'
+        '<h2>分项</h2><div class="card">'
+        + _table(["项", "得分", "说明"], rows, "无数据")
+        + '</div><h2>缺口</h2><div class="card">'
+        + _list(report["gaps"], "没有明显缺口")
+        + '</div><h2>提示</h2><div class="card">'
+        + _list(report["notes"], "无")
+        + '</div><h2>赛前清单</h2><div class="card">'
+        + _list(report["checklist"], "无")
+        + "</div>"
+    )
+    return layout("赛事", body)
+
+
+def race_hint_page() -> str:
+    example = (datetime.date.today() + datetime.timedelta(days=42)).isoformat()
+    body = (
+        "<h1>赛事准备度</h1>"
+        '<p class="card">在地址后加上赛事信息，例如 '
+        f'<a href="/race/{example}/42.195/running">/race/{example}/42.195/running</a>'
+        "（日期 / 距离公里 / 项目）。</p>"
+    )
+    return layout("赛事", body)
 
 
 def sparkline(values: list, width: int = 260, height: int = 44) -> str:

@@ -4,6 +4,7 @@ import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ..service import query, recovery
+from ..service.race import RaceError, assess_race
 from . import render
 
 
@@ -45,6 +46,25 @@ def make_handler(store):
                 self._send(
                     render.activities_page(query.activities(store, oldest, today.isoformat(), limit=100))
                 )
+            elif path == "/race":
+                self._send(render.race_hint_page())
+            elif path.startswith("/race/"):
+                parts = path[len("/race/"):].split("/")
+                if len(parts) != 3:
+                    self._send(render.race_hint_page())
+                    return
+                date, distance_km, sport = parts
+                try:
+                    report = assess_race(
+                        store,
+                        event_date=date,
+                        distance_m=float(distance_km) * 1000,
+                        sport=sport,
+                    )
+                except (RaceError, ValueError):
+                    self._send(render.layout("404", '<p class="empty">赛事参数无效</p>'), 404)
+                    return
+                self._send(render.race_page(report))
             elif path == "/sources":
                 self._send(render.sources_page(query.sources_health(store), query.freshness(store)))
             else:

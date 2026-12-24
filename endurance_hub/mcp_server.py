@@ -11,6 +11,7 @@ import os
 
 from .config import load_config
 from .mcp_tools import get_activities, get_daily_snapshot, get_wellness_range
+from .service.race import assess_race
 from .store import Store
 
 
@@ -127,6 +128,17 @@ def build_server(config_path: str = "config.json", ownership_path: str = "owners
             limit: max rows, default 50.
         """
         return get_activities(store, oldest, newest, sport, limit)
+
+    @server.tool()
+    def race_readiness(event_date: str, distance_m: float, sport: str) -> dict:
+        """Readiness for a target event: long-session coverage, fitness, consistency, freshness.
+
+        Args:
+            event_date: race date, YYYY-MM-DD.
+            distance_m: race distance in metres.
+            sport: e.g. "cycling" or "running".
+        """
+        return assess_race(store, event_date=event_date, distance_m=distance_m, sport=sport)
 
     if config.get("mcp", {}).get("allow_write"):
         _register_write_tools(server, config, store, ownership_path)

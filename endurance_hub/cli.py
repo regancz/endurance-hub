@@ -10,6 +10,7 @@ from .config import ConfigError, load_config
 from .ownership import Ownership, OwnershipError
 from .service import query, recovery
 from .service.plan import PlanError
+from .service.race import RaceError, assess_race
 from .write_tools import commit_plan, propose_plan
 from .sources import (
     SourceError,
@@ -201,6 +202,39 @@ def cmd_plan_commit(args) -> int:
     return 1 if report["errors"] else 0
 
 
+def cmd_race(args) -> int:
+    _, _, store = _load(args)
+    try:
+        report = assess_race(
+            store,
+            event_date=args.event_date,
+            distance_m=args.distance_km * 1000,
+            sport=args.sport,
+        )
+    except RaceError as e:
+        print(f"无法评估: {e}", file=sys.stderr)
+        return 1
+    finally:
+        store.close()
+
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+        return 0
+
+    event = report["event"]
+    print(
+        f"race {event['date']} {event['sport']} {event['distance_m'] / 1000:.1f}km "
+        f"score={report['score']} level={report['level']} weeks_to_event={report['weeks_to_event']}"
+    )
+    for component in report["components"]:
+        print(f"  {component['name']:12s} {component['score']:.2f}  {component['note']}")
+    for gap in report["gaps"]:
+        print(f"  gap: {gap}")
+    for note in report["notes"]:
+        print(f"  note: {note}")
+    return 0
+
+
 def cmd_scale_scan(args) -> int:
     from .adapters import scale_ble
 
@@ -262,6 +296,13 @@ def main(argv: list[str] | None = None) -> int:
     plan_commit.add_argument("--dry-run", action="store_true", help="只显示将推送的内容")
     plan_commit.add_argument("--yes", action="store_true", help="确认推送")
     plan_commit.set_defaults(func=cmd_plan_commit)
+
+    race = sub.add_parser("race", help="评估目标赛事的准备度")
+    race.add_argument("--event-date", required=True, help="赛事日期 YYYY-MM-DD")
+    race.add_argument("--distance-km", type=float, required=True, help="赛事距离（公里）")
+    race.add_argument("--sport", default="cycling", help="项目，默认 cycling")
+    race.add_argument("--json", action="store_true", help="输出 JSON")
+    race.set_defaults(func=cmd_race)
 
     scale_scan = sub.add_parser("scale-scan", help="扫描附近 BLE 设备（用于识别体重秤）")
     scale_scan.add_argument("--timeout", type=float, default=10.0, help="扫描秒数")
