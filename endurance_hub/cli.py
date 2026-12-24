@@ -7,6 +7,7 @@ import os
 import sys
 
 from .config import ConfigError, load_config
+from .db import is_postgres
 from .ownership import Ownership, OwnershipError
 from .service import query, recovery
 from .service.plan import PlanError
@@ -29,9 +30,10 @@ from .sync import run_sync
 def _load(args):
     config = load_config(args.config)
     ownership = Ownership.load(args.ownership)
-    directory = os.path.dirname(config["db"]) or "."
-    os.makedirs(directory, exist_ok=True)
-    return config, ownership, Store(config["db"])
+    target = config["db"]
+    if not is_postgres(target):
+        os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+    return config, ownership, Store(target)
 
 
 def cmd_sync(args) -> int:

@@ -5,7 +5,7 @@ import datetime
 import json
 import threading
 
-from .db import Backend, SQLITE_SCHEMA, connect
+from .db import Backend, connect
 
 WELLNESS_COLUMNS = {
     "restingHR": "resting_hr",
@@ -23,7 +23,6 @@ WELLNESS_COLUMNS = {
     "rampRate": "ramp_rate",
 }
 
-SCHEMA = SQLITE_SCHEMA
 
 ACTIVITY_FIELDS = (
     "start_utc", "local_date", "sport", "name",
@@ -65,7 +64,6 @@ class Store:
 
     def __init__(self, target: str):
         self.target = target
-        self.path = target
         self._local = threading.local()
         self._connections: list[Backend] = []
         self._lock = threading.Lock()

@@ -1,3 +1,4 @@
+import argparse
 import json
 from pathlib import Path
 
@@ -97,6 +98,28 @@ def test_scale_read_keeps_the_reading_when_the_push_fails(tmp_path, monkeypatch,
     captured = capsys.readouterr()
     assert "读数已保存" in captured.err
     assert "weight=70.0kg" in captured.out
+
+
+def test_load_does_not_create_a_directory_for_a_dsn(tmp_path, monkeypatch, fake_psycopg):
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps(
+            {
+                "db": "postgresql://user:pw@host/endurance",
+                "garmin": {"email": "a@b.c", "password": "x", "domain": "COM"},
+                "intervals_icu": {"user_id": "0", "api_key": "k"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    _, _, store = cli._load(
+        argparse.Namespace(config=str(config), ownership=OWNERSHIP)
+    )
+    store.close()
+
+    assert not [name for name in tmp_path.iterdir() if name.is_dir()]
 
 
 def test_race_command_rejects_a_past_event(tmp_path, capsys):

@@ -1,4 +1,6 @@
 import datetime
+import sys
+import types
 
 import pytest
 
@@ -81,3 +83,53 @@ class FakeXiaomi:
 
     def fetch_weights(self):
         return self.records
+
+
+class FakeCursor:
+    def __init__(self, log):
+        self.log = log
+        self.rowcount = 0
+
+    def execute(self, sql, params=None):
+        self.log.append(("execute", sql, params))
+
+    def executemany(self, sql, sequence):
+        self.log.append(("executemany", sql, list(sequence)))
+
+    def fetchone(self):
+        return None
+
+    def fetchall(self):
+        return []
+
+
+class FakeConnection:
+    def __init__(self, log, dsn, row_factory=None):
+        self.log = log
+        self.dsn = dsn
+        self.row_factory = row_factory
+
+    def cursor(self):
+        return FakeCursor(self.log)
+
+    def commit(self):
+        self.log.append(("commit",))
+
+    def rollback(self):
+        self.log.append(("rollback",))
+
+    def close(self):
+        self.log.append(("close",))
+
+
+@pytest.fixture
+def fake_psycopg(monkeypatch):
+    """A stand-in psycopg that records statements instead of talking to a server."""
+    log = []
+    module = types.ModuleType("psycopg")
+    module.connect = lambda dsn, row_factory=None: FakeConnection(log, dsn, row_factory)
+    rows = types.ModuleType("psycopg.rows")
+    rows.dict_row = object()
+    monkeypatch.setitem(sys.modules, "psycopg", module)
+    monkeypatch.setitem(sys.modules, "psycopg.rows", rows)
+    return log
