@@ -1,0 +1,154 @@
+"""`oe` command line: sync, doctor, serve, snapshot."""
+
+import argparse
+import datetime
+import json
+import os
+import sys
+
+from .config import ConfigError, load_config
+from .ownership import Ownership, OwnershipError
+from .service import query, recovery
+from .sources import SourceError, build_garmin, build_intervals, build_xiaomi
+from .store import Store
+from .sync import run_sync
+
+
+def _load(args):
+    config = load_config(args.config)
+    ownership = Ownership.load(args.ownership)
+    directory = os.path.dirname(config["db"]) or "."
+    os.makedirs(directory, exist_ok=True)
+    return config, ownership, Store(config["db"])
+
+
+def cmd_sync(args) -> int:
+    config, ownership, store = _load(args)
+    try:
+        garmin = build_garmin(config)
+        intervals = build_intervals(config)
+        xiaomi = build_xiaomi(config)
+    except SourceError as e:
+        print(f"数据源不可用: {e}", file=sys.stderr)
+        return 1
+    except Exception as e:
+        print(f"数据源初始化失败: {e}", file=sys.stderr)
+        return 1
+
+    try:
+        report = run_sync(
+            config,
+            store,
+            ownership,
+            garmin=garmin,
+            intervals=intervals,
+            xiaomi=xiaomi,
+            days=args.days,
+            dry_run=args.dry_run,
+            config_path=args.config,
+        )
+    finally:
+        store.close()
+
+    marker = " (dry-run)" if args.dry_run else ""
+    written = sum(len(fields) for fields in report["wellness"].values())
+    print(
+        f"sync{marker}: days={len(report['dates'])} wellness_fields={written} "
+        f"activities={report['activities']} events={report['events']} "
+        f"duplicates={report['duplicates_linked']} errors={len(report['errors'])}"
+    )
+    body = report["body_composition"]
+    print(
+        f"body_composition{marker}: stored={body['stored']} pushed={len(body['pushed'])} "
+        f"skipped={len(body['skipped'])} errors={len(body['errors'])}"
+    )
+    for date, targets in report["write_back"].items():
+        print(f"  write_back {date}: {targets}")
+    for date, fields in report["write_back_skipped"].items():
+        print(f"  write_back {date} skipped (目标未配置): {fields}")
+    for error in report["errors"]:
+        print(f"  {error['adapter']}/{error['resource']}: {error['error']}", file=sys.stderr)
+    for error in body["errors"]:
+        print(f"  xiaomi/{error['record']}: {error['error']}", file=sys.stderr)
+
+    return 1 if report["errors"] or body["errors"] else 0
+
+
+def cmd_doctor(args) -> int:
+    try:
+        config, ownership, store = _load(args)
+    except (ConfigError, OwnershipError) as e:
+        print(f"配置错误: {e}", file=sys.stderr)
+        return 1
+
+    try:
+        print(f"db: {config['db']}")
+        print(f"ownership: {len(ownership.tables)} 张表")
+        fresh = query.freshness(store)
+        print(f"最近采集: {fresh['latest_fetched_at'] or '—'}（滞后 {fresh['lag_hours']} 小时）")
+        rows = query.sources_health(store)
+        if not rows:
+            print("尚未同步过，先跑 oe sync")
+        for row in rows:
+            status = "ok" if not row["last_error"] else f"error x{row['retry_count']}"
+            print(f"  {row['adapter']}/{row['resource']}: {status} watermark={row['watermark'] or '—'}")
+    finally:
+        store.close()
+    return 0
+
+
+def cmd_serve(args) -> int:
+    from .web.app import serve
+
+    config, _, store = _load(args)
+    web = config.get("web", {})
+    try:
+        serve(store, host=args.host or web.get("host", "127.0.0.1"), port=args.port or web.get("port", 8787))
+    finally:
+        store.close()
+    return 0
+
+
+def cmd_snapshot(args) -> int:
+    _, _, store = _load(args)
+    try:
+        date = args.date or datetime.date.today().isoformat()
+        payload = {
+            "snapshot": query.daily_snapshot(store, date),
+            "recovery": recovery.assess(store, date),
+        }
+    finally:
+        store.close()
+    print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="oe", description="openendurance 数据中枢")
+    parser.add_argument("--config", default="config.json", help="配置文件路径")
+    parser.add_argument("--ownership", default="ownership.yaml", help="字段所有权矩阵路径")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sync = sub.add_parser("sync", help="从各数据源同步到本地")
+    sync.add_argument("--days", type=int, default=None, help="回看天数（覆盖配置）")
+    sync.add_argument("--dry-run", action="store_true", help="只取数不写入")
+    sync.set_defaults(func=cmd_sync)
+
+    doctor = sub.add_parser("doctor", help="检查配置、数据库与同步状态")
+    doctor.set_defaults(func=cmd_doctor)
+
+    serve = sub.add_parser("serve", help="启动只读看板")
+    serve.add_argument("--host", default=None)
+    serve.add_argument("--port", type=int, default=None)
+    serve.set_defaults(func=cmd_serve)
+
+    snapshot = sub.add_parser("snapshot", help="输出某天的快照与恢复判断（JSON）")
+    snapshot.add_argument("--date", default=None, help="YYYY-MM-DD，默认今天")
+    snapshot.set_defaults(func=cmd_snapshot)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

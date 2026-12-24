@@ -1,0 +1,67 @@
+"""Read-only dashboard server built on the stdlib http.server."""
+
+import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from ..service import query, recovery
+from . import render
+
+
+def make_handler(store):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "openendurance"
+
+        def _send(self, body: str, status: int = 200) -> None:
+            payload = body.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def _day(self, date: str) -> str:
+            return render.snapshot_page(
+                query.daily_snapshot(store, date), recovery.assess(store, date)
+            )
+
+        def do_GET(self) -> None:
+            path = self.path.split("?")[0].rstrip("/") or "/"
+            today = datetime.date.today()
+
+            if path == "/":
+                self._send(self._day(today.isoformat()))
+            elif path.startswith("/day/"):
+                date = path[len("/day/"):]
+                try:
+                    datetime.date.fromisoformat(date)
+                except ValueError:
+                    self._send(render.layout("404", '<p class="empty">日期格式应为 YYYY-MM-DD</p>'), 404)
+                    return
+                self._send(self._day(date))
+            elif path == "/trends":
+                self._send(render.trends_page(query.trends(store, today=today)))
+            elif path == "/activities":
+                oldest = (today - datetime.timedelta(days=30)).isoformat()
+                self._send(
+                    render.activities_page(query.activities(store, oldest, today.isoformat(), limit=100))
+                )
+            elif path == "/sources":
+                self._send(render.sources_page(query.sources_health(store), query.freshness(store)))
+            else:
+                self._send(render.layout("404", '<p class="empty">页面不存在</p>'), 404)
+
+        def log_message(self, *args) -> None:
+            pass
+
+    return Handler
+
+
+def serve(store, host: str = "127.0.0.1", port: int = 8787) -> None:
+    server = ThreadingHTTPServer((host, port), make_handler(store))
+    print(f"openendurance dashboard → http://{host}:{port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()

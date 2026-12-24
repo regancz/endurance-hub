@@ -1,0 +1,31 @@
+{
+  "db": "data/openendurance.db",
+  "web": {
+    "host": "127.0.0.1",
+    "port": 8787
+  },
+  "garmin": {
+    "email": "YOUR_GARMIN_EMAIL",
+    "password": "YOUR_GARMIN_PASSWORD",
+    "domain": "COM",
+    "tokenstore": "data/garmin_tokens"
+  },
+  "intervals_icu": {
+    "user_id": "0",
+    "api_key": "YOUR_INTERVALS_ICU_API_KEY"
+  },
+  "xiaomi": {
+    "username": "YOUR_XIAOMI_USERNAME",
+    "password": "YOUR_XIAOMI_PASSWORD",
+    "model": "yunmai.scales.ms103",
+    "token": {
+      "userId": "",
+      "passToken": "",
+      "ssecurity": ""
+    }
+  },
+  "sync": {
+    "days": 7,
+    "write_back": true
+  }
+}
