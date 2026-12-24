@@ -1,6 +1,6 @@
 import pytest
 
-from oe.ownership import FILL_ONLY, NEVER, OWNER_WINS, Ownership, OwnershipError
+from endurance_hub.ownership import FILL_ONLY, NEVER, OWNER_WINS, Ownership, OwnershipError
 
 
 def test_rule_falls_back_to_wildcard(ownership):

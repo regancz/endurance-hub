@@ -1,7 +1,7 @@
 """MCP server exposing the read-only tools. Requires the `mcp` extra.
 
-    pip install "openendurance[mcp]"
-    OE_CONFIG=config.json python -m oe.mcp_server
+    pip install "endurance-hub[mcp]"
+    ENDURANCE_HUB_CONFIG=config.json python -m endurance_hub.mcp_server
 """
 
 import datetime
@@ -25,7 +25,7 @@ def _server_class():
 def build_server(config_path: str = "config.json"):
     config = load_config(config_path)
     store = Store(config["db"])
-    server = _server_class()("openendurance")
+    server = _server_class()("endurance-hub")
 
     @server.tool()
     def daily_snapshot(date: str | None = None) -> dict:
@@ -63,7 +63,7 @@ def build_server(config_path: str = "config.json"):
 
 
 def main() -> None:
-    build_server(os.environ.get("OE_CONFIG", "config.json")).run()
+    build_server(os.environ.get("ENDURANCE_HUB_CONFIG", "config.json")).run()
 
 
 if __name__ == "__main__":

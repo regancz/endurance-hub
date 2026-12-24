@@ -48,7 +48,7 @@ def layout(title: str, body: str) -> str:
     return (
         "<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">"
         f"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        f"<title>{esc(title)} · openendurance</title><style>{CSS}</style></head>"
+        f"<title>{esc(title)} · endurance-hub</title><style>{CSS}</style></head>"
         f"<body>{NAV}{body}</body></html>"
     )
 

@@ -1,6 +1,6 @@
 import pytest
 
-from oe.store import Store
+from endurance_hub.store import Store
 
 FETCHED = "2026-12-24T00:00:00"
 

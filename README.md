@@ -1,4 +1,4 @@
-# openendurance
+# endurance-hub
 
 Self-hosted endurance data hub. It pulls Garmin, Intervals.icu and your smart scale into **one local dataset**, keeps per-field provenance, and puts a read-only dashboard, an MCP server and a coaching skill on top.
 
@@ -12,10 +12,10 @@ Why: the watch, the training platform and the scale each hold a slice of the pic
 
 | Surface | How you use it |
 |---|---|
-| Local dashboard | `oe serve` → `http://127.0.0.1:8787` (today / trends / activities / sources) |
+| Local dashboard | `endurance serve` → `http://127.0.0.1:8787` (today / trends / activities / sources) |
 | MCP server | 3 read-only tools for any agent: `daily_snapshot`, `wellness_range`, `activities` |
 | Coaching skill | `skill/` — recovery verdicts with evidence, never invented numbers |
-| CLI | `oe sync`, `oe doctor`, `oe snapshot` |
+| CLI | `endurance sync`, `endurance doctor`, `endurance snapshot` |
 
 ## Quickstart
 
@@ -23,9 +23,9 @@ Why: the watch, the training platform and the scale each hold a slice of the pic
 pip install -e ".[garmin,mcp]"          # or: pip install -e .  (CLI + dashboard only)
 cp config.example.json config.json       # fill in your credentials
 
-oe sync --days 7                         # pull data into data/openendurance.db
-oe doctor                                # config, watermark, freshness
-oe serve                                 # read-only dashboard
+endurance sync --days 7                         # pull data into data/endurance-hub.db
+endurance doctor                                # config, watermark, freshness
+endurance serve                                 # read-only dashboard
 ```
 
 Credentials stay in `config.json`, which is git-ignored. Nothing is uploaded anywhere.
@@ -45,7 +45,7 @@ ctl:         { priority: [intervals], conflict: owner_wins }
 - `write_to` — the owner pushes its value downstream (Intervals.icu wellness writes are field-level merges, so nothing else is touched).
 - `conflict` — `owner_wins` / `fill_only` / `never`.
 
-Each stored field keeps `source` and `fetched_at`, so any number can be traced: `oe snapshot --date 2026-12-24` prints the value, who wrote it and when.
+Each stored field keeps `source` and `fetched_at`, so any number can be traced: `endurance snapshot --date 2026-12-24` prints the value, who wrote it and when.
 
 ## Configuration
 
@@ -55,11 +55,11 @@ Each stored field keeps `source` and `fetched_at`, so any number can be traced: 
 | `sync.write_back` | true | push owned fields to Intervals.icu |
 | `sync.xiaomi_days` | 30 | how far back scale weigh-ins are pushed to Garmin (older ones are still stored locally) |
 
-`oe sync --dry-run` writes nothing at all — no rows, no watermarks, no token refresh — and reports what would be written back.
+`endurance sync --dry-run` writes nothing at all — no rows, no watermarks, no token refresh — and reports what would be written back.
 
 ## Recovery verdict
 
-Thresholds live in code (`oe/service/recovery.py`), not in a prompt, so results are reproducible:
+Thresholds live in code (`endurance_hub/service/recovery.py`), not in a prompt, so results are reproducible:
 
 | Signal | Yellow | Red |
 |---|---|---|
@@ -93,10 +93,10 @@ MCP (Claude Code, Codex, any MCP client):
 ```json
 {
   "mcpServers": {
-    "openendurance": {
+    "endurance-hub": {
       "command": "python",
-      "args": ["-m", "oe.mcp_server"],
-      "env": { "OE_CONFIG": "/path/to/config.json" }
+      "args": ["-m", "endurance_hub.mcp_server"],
+      "env": { "ENDURANCE_HUB_CONFIG": "/path/to/config.json" }
     }
   }
 }
@@ -108,7 +108,7 @@ Coaching skill:
 ./skill/install.sh            # symlinks into ~/.claude/skills
 ```
 
-The skill works without MCP too — it falls back to `oe snapshot --date YYYY-MM-DD`.
+The skill works without MCP too — it falls back to `endurance snapshot --date YYYY-MM-DD`.
 
 ## Data model
 
@@ -127,7 +127,7 @@ pip install -e ".[dev,mcp]"
 python -m pytest -q
 ```
 
-Adapters are fully mocked in tests; no test touches the network. Live API shapes for Garmin activities and body composition still need verification against a real account — `oe sync --dry-run` shows exactly what would be written.
+Adapters are fully mocked in tests; no test touches the network. Live API shapes for Garmin activities and body composition still need verification against a real account — `endurance sync --dry-run` shows exactly what would be written.
 
 ## Credits
 

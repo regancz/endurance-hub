@@ -5,8 +5,8 @@ import pytest
 
 pytest.importorskip("mcp")
 
-from oe.mcp_server import build_server
-from oe.store import Store
+from endurance_hub.mcp_server import build_server
+from endurance_hub.store import Store
 
 FETCHED = "2026-12-24T00:00:00"
 
@@ -16,7 +16,7 @@ def _write_config(tmp_path):
     path.write_text(
         json.dumps(
             {
-                "db": str(tmp_path / "oe.db"),
+                "db": str(tmp_path / "endurance.db"),
                 "garmin": {"email": "a@b.c", "password": "x", "domain": "COM"},
                 "intervals_icu": {"user_id": "0", "api_key": "k"},
                 "sync": {"days": 7, "write_back": True},
@@ -28,7 +28,7 @@ def _write_config(tmp_path):
 
 
 def test_tools_are_registered_and_callable(tmp_path, ownership):
-    store = Store(str(tmp_path / "oe.db"))
+    store = Store(str(tmp_path / "endurance.db"))
     store.apply_wellness_field("2026-12-24", "hrv", 48, "intervals", FETCHED, ownership)
     store.close()
 

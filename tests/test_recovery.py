@@ -1,6 +1,6 @@
 import datetime
 
-from oe.service import recovery
+from endurance_hub.service import recovery
 
 DATE = "2026-12-24"
 YESTERDAY = "2026-12-23"

@@ -1,6 +1,6 @@
 # 恢复判断规则
 
-判定由 `oe/service/recovery.py` 计算，输出 `level`（green / yellow / red / unknown）、
+判定由 `endurance_hub/service/recovery.py` 计算，输出 `level`（green / yellow / red / unknown）、
 `guidance`、`signals`（依据）和 `missing`（缺失指标）。skill 只解读，不重算。
 
 ## 各信号

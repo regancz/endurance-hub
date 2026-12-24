@@ -1,5 +1,5 @@
 {
-  "db": "data/openendurance.db",
+  "db": "data/endurance-hub.db",
   "web": {
     "host": "127.0.0.1",
     "port": 8787

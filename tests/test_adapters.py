@@ -1,8 +1,8 @@
 import pytest
 
-from oe.adapters import garmin as garmin_adapter
-from oe.adapters import intervals as icu
-from oe.adapters.xiaomi import to_body_composition
+from endurance_hub.adapters import garmin as garmin_adapter
+from endurance_hub.adapters import intervals as icu
+from endurance_hub.adapters.xiaomi import to_body_composition
 
 
 # ---------- Garmin ----------
@@ -185,7 +185,7 @@ def test_intervals_activities_and_events():
             }
         ]),
         "/events": FakeResponse([
-            {"id": 5, "external_id": "oe-1", "start_date_local": "2026-12-26T00:00:00", "category": "WORKOUT", "type": "Ride", "name": "tempo"}
+            {"id": 5, "external_id": "eh-1", "start_date_local": "2026-12-26T00:00:00", "category": "WORKOUT", "type": "Ride", "name": "tempo"}
         ]),
     })
     adapter = icu.IntervalsAdapter(api_key="k", session=session)
@@ -197,7 +197,7 @@ def test_intervals_activities_and_events():
     assert activity["tss"] == 80
 
     event = adapter.events("2026-12-23", "2026-12-26")[0]
-    assert event["external_id"] == "oe-1"
+    assert event["external_id"] == "eh-1"
     assert event["local_date"] == "2026-12-26"
 
 
@@ -233,7 +233,7 @@ def test_intervals_upsert_events():
     assert adapter.upsert_events([]) == []
     assert session.calls == []
 
-    adapter.upsert_events([{"category": "WORKOUT", "external_id": "oe-1"}])
+    adapter.upsert_events([{"category": "WORKOUT", "external_id": "eh-1"}])
     assert session.calls[-1]["method"] == "POST"
     assert session.calls[-1]["params"] == {"upsert": "true"}
 

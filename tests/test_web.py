@@ -3,8 +3,8 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-from oe.service import query, recovery
-from oe.web import app, render
+from endurance_hub.service import query, recovery
+from endurance_hub.web import app, render
 
 FETCHED = "2026-12-24T00:00:00"
 
@@ -75,7 +75,7 @@ def test_dashboard_routes(store, ownership):
         for path in ("/", "/trends", "/activities", "/sources", "/day/2026-12-24"):
             status, body = _get(base + path)
             assert status == 200, path
-            assert "openendurance" in body
+            assert "endurance-hub" in body
 
         try:
             _get(base + "/day/not-a-date")

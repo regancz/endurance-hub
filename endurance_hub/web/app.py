@@ -9,7 +9,7 @@ from . import render
 
 def make_handler(store):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "openendurance"
+        server_version = "endurance-hub"
 
         def _send(self, body: str, status: int = 200) -> None:
             payload = body.encode("utf-8")
@@ -63,7 +63,7 @@ def serve(store, host: str = "127.0.0.1", port: int = 8787) -> None:
             flush=True,
         )
     server = ThreadingHTTPServer((host, port), make_handler(store))
-    print(f"openendurance dashboard → http://{host}:{port}", flush=True)
+    print(f"endurance-hub dashboard → http://{host}:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

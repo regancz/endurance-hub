@@ -1,4 +1,4 @@
-"""`oe` command line: sync, doctor, serve, snapshot."""
+"""`endurance` command line: sync, doctor, serve, snapshot."""
 
 import argparse
 import datetime
@@ -92,7 +92,7 @@ def cmd_doctor(args) -> int:
         print(f"最近采集: {fresh['latest_fetched_at'] or '—'}（滞后 {fresh['lag_hours']} 小时）")
         rows = query.sources_health(store)
         if not rows:
-            print("尚未同步过，先跑 oe sync")
+            print("尚未同步过，先跑 endurance sync")
         for row in rows:
             status = "ok" if not row["last_error"] else f"error x{row['retry_count']}"
             print(f"  {row['adapter']}/{row['resource']}: {status} watermark={row['watermark'] or '—'}")
@@ -128,7 +128,7 @@ def cmd_snapshot(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="oe", description="openendurance 数据中枢")
+    parser = argparse.ArgumentParser(prog="endurance", description="endurance-hub 数据中枢")
     parser.add_argument("--config", default="config.json", help="配置文件路径")
     parser.add_argument("--ownership", default="ownership.yaml", help="字段所有权矩阵路径")
     sub = parser.add_subparsers(dest="command", required=True)

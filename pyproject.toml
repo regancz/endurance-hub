@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "openendurance"
+name = "endurance-hub"
 version = "0.1.0"
 description = "Self-hosted endurance data hub: unify Garmin / Intervals.icu / smart-scale data into one local store, with an MCP server and a coaching skill on top."
 readme = "README.md"
@@ -22,10 +22,10 @@ mcp = ["mcp>=1.0"]
 dev = ["pytest>=8"]
 
 [project.scripts]
-oe = "oe.cli:main"
+endurance = "endurance_hub.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["oe*"]
+include = ["endurance_hub*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

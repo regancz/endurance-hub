@@ -32,7 +32,7 @@ def load_config(path: str) -> dict:
         if not value:
             raise ConfigError(f"配置缺少或为空: {section}.{key}")
 
-    config.setdefault("db", "data/openendurance.db")
+    config.setdefault("db", "data/endurance-hub.db")
     config.setdefault("web", {"host": "127.0.0.1", "port": 8787})
 
     sync = config.get("sync")

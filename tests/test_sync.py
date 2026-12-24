@@ -3,7 +3,7 @@ import datetime
 import pytest
 from conftest import FakeGarmin, FakeIntervals, FakeXiaomi
 
-from oe.sync import run_sync
+from endurance_hub.sync import run_sync
 
 CONFIG = {"sync": {"days": 2, "write_back": True}, "xiaomi": {"token": {}}}
 

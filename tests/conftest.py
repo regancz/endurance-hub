@@ -2,8 +2,8 @@ import datetime
 
 import pytest
 
-from oe.ownership import Ownership
-from oe.store import Store
+from endurance_hub.ownership import Ownership
+from endurance_hub.store import Store
 
 
 @pytest.fixture

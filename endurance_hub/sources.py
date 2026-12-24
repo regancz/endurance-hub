@@ -18,7 +18,7 @@ def build_garmin(config: dict) -> GarminAdapter:
     try:
         from garminconnect import Garmin
     except ImportError as e:
-        raise SourceError("缺少 garminconnect，请安装 openendurance[garmin]") from e
+        raise SourceError("缺少 garminconnect，请安装 endurance-hub[garmin]") from e
     client = Garmin(garmin["email"], garmin["password"], is_cn=garmin.get("domain") == "CN")
     client.login(tokenstore=garmin.get("tokenstore"))
     return GarminAdapter(client)

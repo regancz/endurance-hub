@@ -1,7 +1,7 @@
 import datetime
 
-from oe.mcp_tools import get_activities, get_daily_snapshot, get_wellness_range
-from oe.service import query
+from endurance_hub.mcp_tools import get_activities, get_daily_snapshot, get_wellness_range
+from endurance_hub.service import query
 
 FETCHED = "2026-12-24T00:00:00"
 
@@ -18,7 +18,7 @@ def test_daily_snapshot_shape(store, ownership):
     store.apply_wellness_field("2026-12-24", "hrv", 48, "intervals", FETCHED, ownership)
     store.upsert_activity(activity("1", "2026-12-24T02:00:00"), "garmin", FETCHED)
     store.upsert_event(
-        {"external_id": "oe-1", "local_date": "2026-12-24", "category": "WORKOUT", "sport": "Ride", "name": "tempo", "payload": {}},
+        {"external_id": "eh-1", "local_date": "2026-12-24", "category": "WORKOUT", "sport": "Ride", "name": "tempo", "payload": {}},
         "local", FETCHED,
     )
 
@@ -26,7 +26,7 @@ def test_daily_snapshot_shape(store, ownership):
     assert snapshot["date"] == "2026-12-24"
     assert snapshot["wellness"]["hrv"] == {"value": 48, "source": "intervals", "fetched_at": FETCHED}
     assert [a["source_id"] for a in snapshot["activities"]] == ["1"]
-    assert [e["external_id"] for e in snapshot["events"]] == ["oe-1"]
+    assert [e["external_id"] for e in snapshot["events"]] == ["eh-1"]
 
 
 def test_activities_hide_duplicates_and_filter_sport(store, ownership):
