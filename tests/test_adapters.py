@@ -113,6 +113,38 @@ def test_parse_activity():
     assert record["tss"] == 80
 
 
+def test_parse_activity_uses_the_real_garmin_field_names():
+    record = garmin_adapter.parse_activity(
+        {
+            "activityId": 25488992202,
+            "startTimeGMT": "2026-12-23T22:09:18.0",
+            "startTimeLocal": "2026-12-24T06:09:18.0",
+            "activityType": {"typeKey": "cycling"},
+            "activityName": "ride",
+            "duration": 3619.0,
+            "distance": 41071.3,
+            "activityTrainingLoad": 62.78,
+            "averageHR": 137.0,
+            "maxHR": 153.0,
+            "avgPower": 158.0,
+        }
+    )
+    assert record["tss"] == 62.78
+    assert record["avg_power"] == 158.0
+    assert record["sport"] == "cycling"
+
+
+def test_parse_activity_falls_back_to_legacy_field_names():
+    record = garmin_adapter.parse_activity({"trainingStressScore": 80, "averagePower": 210})
+    assert record["tss"] == 80
+    assert record["avg_power"] == 210
+
+
+def test_parse_activity_keeps_a_zero_load():
+    record = garmin_adapter.parse_activity({"activityTrainingLoad": 0})
+    assert record["tss"] == 0
+
+
 def test_missing_ids_stay_none():
     assert garmin_adapter.parse_activity({})["source_id"] is None
     assert icu.parse_activity({})["source_id"] is None
@@ -266,6 +298,44 @@ def test_intervals_activities_and_events():
     assert event["local_date"] == "2026-12-26"
 
 
+def test_intervals_skips_unavailable_activity_stubs():
+    stub = {
+        "id": 21449523499,
+        "source": "STRAVA",
+        "start_date_local": "2026-12-24T06:09:18",
+        "_note": "STRAVA activities are not available via the API",
+    }
+    full = {
+        "id": 1,
+        "type": "Ride",
+        "start_date": "2026-12-24T02:00:00",
+        "start_date_local": "2026-12-24T10:00:00",
+        "moving_time": 3600,
+        "distance": 30000,
+        "icu_training_load": 80,
+    }
+    assert icu.is_available(stub) is False
+    assert icu.is_available(full) is True
+    assert icu.is_available({"id": 2}) is False
+    assert icu.is_available({"id": 3, "sport_type": "Run"}) is True
+    assert icu.is_available({"id": 4, "distance": 1000}) is True
+    assert icu.parse_activity({"id": 5, "sport_type": "Run"})["sport"] == "running"
+
+    session = FakeSession({"/activities": FakeResponse([stub, full])})
+    adapter = icu.IntervalsAdapter(api_key="k", session=session)
+
+    records = adapter.activities("2026-12-23", "2026-12-24")
+
+    assert [record["source_id"] for record in records] == ["1"]
+    assert records[0]["tss"] == 80
+
+
+def test_intervals_does_not_treat_local_time_as_utc():
+    record = icu.parse_activity({"id": 1, "type": "Ride", "start_date_local": "2026-12-24T10:00:00"})
+    assert record["start_utc"] is None
+    assert record["local_date"] == "2026-12-24"
+
+
 def test_intervals_put_wellness_is_a_merge():
     session = FakeSession({"/wellness/2026-12-24": FakeResponse({"id": "2026-12-24"})})
     adapter = icu.IntervalsAdapter(api_key="k", session=session)
@@ -300,6 +370,12 @@ def test_intervals_delete_events():
     assert adapter.delete_events(["eh-1", "eh-2"]) == 2
     assert session.calls[-1]["method"] == "PUT"
     assert session.calls[-1]["json"] == [{"external_id": "eh-1"}, {"external_id": "eh-2"}]
+
+
+def test_intervals_delete_events_accepts_the_object_response():
+    session = FakeSession({"/events/bulk-delete": FakeResponse({"eventsDeleted": 1})})
+    adapter = icu.IntervalsAdapter(api_key="k", session=session)
+    assert adapter.delete_events(["eh-1"]) == 1
 
 
 def test_intervals_delete_events_rejects_unexpected_response():

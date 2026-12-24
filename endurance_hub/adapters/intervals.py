@@ -5,9 +5,13 @@ API key as password. Athlete id `0` resolves from the key. Wellness writes are
 field-level merges: only the keys present in the payload are touched.
 """
 
+import logging
+
 import requests
 
 from ..sports import canonical_sport
+
+_LOGGER = logging.getLogger(__name__)
 from ..timeutil import iso_seconds
 
 SOURCE = "intervals"
@@ -36,14 +40,25 @@ def parse_wellness_day(raw: dict) -> dict:
     return {field: raw.get(field) for field in WELLNESS_FIELDS if raw.get(field) is not None}
 
 
+def is_available(raw: dict) -> bool:
+    """ICU returns a stub for activities it does not expose (e.g. Strava-sourced).
+
+    Those carry a `_note` and no metrics at all, so they must never be stored.
+    Anything with a sport or a metric is treated as real.
+    """
+    if raw.get("_note"):
+        return False
+    return any(raw.get(key) is not None for key in ("type", "sport_type", "moving_time", "distance"))
+
+
 def parse_activity(raw: dict) -> dict:
     start_local = raw.get("start_date_local") or ""
     activity_id = raw.get("id")
     return {
         "source_id": None if activity_id is None else str(activity_id),
-        "start_utc": iso_seconds(raw.get("start_date") or start_local),
+        "start_utc": iso_seconds(raw.get("start_date")),
         "local_date": start_local[:10] or None,
-        "sport": canonical_sport(raw.get("type")),
+        "sport": canonical_sport(raw.get("type") or raw.get("sport_type")),
         "name": raw.get("name"),
         "duration_s": raw.get("moving_time"),
         "distance_m": raw.get("distance"),
@@ -62,7 +77,7 @@ def parse_event(raw: dict) -> dict:
         "external_id": None if event_id is None else str(event_id),
         "local_date": start_local[:10] or None,
         "category": raw.get("category"),
-        "sport": canonical_sport(raw.get("type")),
+        "sport": canonical_sport(raw.get("type") or raw.get("sport_type")),
         "name": raw.get("name"),
         "description": raw.get("description"),
         "payload": raw,
@@ -115,7 +130,14 @@ class IntervalsAdapter:
         data = self._json(
             "GET", f"/athlete/{self.user_id}/activities", params={"oldest": oldest, "newest": newest}
         )
-        return [parse_activity(item) for item in (data or []) if isinstance(item, dict)]
+        items = [item for item in (data or []) if isinstance(item, dict)]
+        usable = [item for item in items if is_available(item)]
+        if len(usable) < len(items):
+            _LOGGER.warning(
+                "Intervals.icu 返回 %d 条不可用活动（多为 Strava 来源），已跳过",
+                len(items) - len(usable),
+            )
+        return [parse_activity(item) for item in usable]
 
     def events(self, oldest: str, newest: str) -> list[dict]:
         data = self._json(
@@ -140,9 +162,12 @@ class IntervalsAdapter:
             f"/athlete/{self.user_id}/events/bulk-delete",
             json=[{"external_id": external_id} for external_id in external_ids],
         )
-        if not isinstance(data, int):
-            raise IntervalsError(f"删除事件返回了意外响应: {data!r}")
-        return data
+        if isinstance(data, int):
+            return data
+        deleted = data.get("eventsDeleted") if isinstance(data, dict) else None
+        if isinstance(deleted, int):
+            return deleted
+        raise IntervalsError(f"删除事件返回了意外响应: {data!r}")
 
     def upsert_events(self, events: list[dict]) -> list:
         if not events:

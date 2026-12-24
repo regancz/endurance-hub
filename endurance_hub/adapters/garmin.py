@@ -133,6 +133,13 @@ def parse_body_fat(raw):
     return _number(entry.get("bodyFat")) if entry else None
 
 
+def _first(raw: dict, *keys):
+    for key in keys:
+        if raw.get(key) is not None:
+            return raw[key]
+    return None
+
+
 def parse_activity(raw: dict) -> dict:
     start_local = raw.get("startTimeLocal") or ""
     activity_id = raw.get("activityId")
@@ -144,10 +151,10 @@ def parse_activity(raw: dict) -> dict:
         "name": raw.get("activityName"),
         "duration_s": raw.get("duration"),
         "distance_m": raw.get("distance"),
-        "tss": raw.get("trainingStressScore"),
+        "tss": _first(raw, "activityTrainingLoad", "trainingStressScore"),
         "avg_hr": raw.get("averageHR"),
         "max_hr": raw.get("maxHR"),
-        "avg_power": raw.get("averagePower"),
+        "avg_power": _first(raw, "avgPower", "averagePower"),
         "raw": raw,
     }
 
