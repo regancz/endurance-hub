@@ -86,6 +86,15 @@ def test_invalid_requests_are_rejected():
         make_plan(sport="")
 
 
+def test_days_per_week_is_validated():
+    with pytest.raises(PlanError):
+        make_plan(days_per_week=8)
+    with pytest.raises(PlanError):
+        make_plan(days_per_week=0)
+    plan = make_plan(days_per_week=3)
+    assert plan["summary"]["sessions_per_week"] == 3
+
+
 def test_icu_type_mapping():
     assert plan_service.icu_type("Ride") == "Ride"
     assert plan_service.icu_type("running") == "Run"

@@ -115,6 +115,8 @@ def generate_plan(
         raise PlanError("distance_m 必须 > 0")
     if weekly_hours <= 0:
         raise PlanError("weekly_hours 必须 > 0")
+    if days_per_week is not None and (isinstance(days_per_week, bool) or not 1 <= days_per_week <= 7):
+        raise PlanError("days_per_week 必须在 1 到 7 之间")
 
     start = start_date or datetime.date.today()
     if event_date <= start:
@@ -167,16 +169,18 @@ def generate_plan(
             if session_date >= event_date:
                 continue
             name = f"{phase.title()} W{index + 1} · {kind}"
+            external_id = f"eh-{session_date.isoformat()}-{canonical}-{position}"
+            description = _description(
+                phase, index + 1, weeks_left, tss, minutes, kind, reps=max(1, round(minutes * 0.5 / 11))
+            )
             sessions.append(
                 {
-                    "external_id": f"eh-{session_date.isoformat()}-{canonical}-{position}",
+                    "external_id": external_id,
                     "local_date": session_date.isoformat(),
                     "category": "WORKOUT",
                     "sport": canonical,
                     "name": name,
-                    "description": _description(
-                        phase, index + 1, weeks_left, tss, minutes, kind, reps=max(1, round(minutes * 0.5 / 11))
-                    ),
+                    "description": description,
                     "duration_s": minutes * 60,
                     "tss": tss,
                     "payload": {
@@ -184,10 +188,8 @@ def generate_plan(
                         "start_date_local": f"{session_date.isoformat()}T00:00:00",
                         "type": icu_type(canonical),
                         "name": name,
-                        "description": _description(
-                            phase, index + 1, weeks_left, tss, minutes, kind, reps=max(1, round(minutes * 0.5 / 11))
-                        ),
-                        "external_id": f"eh-{session_date.isoformat()}-{canonical}-{position}",
+                        "description": description,
+                        "external_id": external_id,
                     },
                 }
             )
@@ -226,18 +228,25 @@ def commit_drafts(store, intervals, oldest: str, newest: str, dry_run: bool = Fa
 
     drafts = events(store, oldest, newest, status="draft")
     report = {"drafts": len(drafts), "pushed": [], "errors": []}
-    if not drafts or dry_run:
-        report["payload"] = [json.loads(event["payload_json"]) for event in drafts]
+
+    payloads = {}
+    for event in drafts:
+        try:
+            payloads[event["external_id"]] = json.loads(event["payload_json"])
+        except (TypeError, ValueError) as e:
+            report["errors"].append({"external_id": event["external_id"], "error": f"草案载荷无法解析: {e}"})
+
+    if dry_run or not payloads:
+        report["payload"] = list(payloads.values())
         return report
 
-    events_payload = [json.loads(event["payload_json"]) for event in drafts]
     try:
-        intervals.upsert_events(events_payload)
+        intervals.upsert_events(list(payloads.values()))
     except Exception as e:
         report["errors"].append({"error": str(e)})
         return report
 
-    for event in drafts:
-        store.mark_event_synced(event["external_id"], "synced")
-        report["pushed"].append(event["external_id"])
+    for external_id in payloads:
+        store.mark_event_synced(external_id, "synced")
+        report["pushed"].append(external_id)
     return report

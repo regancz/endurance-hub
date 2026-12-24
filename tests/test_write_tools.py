@@ -84,6 +84,21 @@ def test_failed_commit_keeps_drafts(store):
     assert query.events(store, "2026-12-24", "2027-01-05", status="draft")
 
 
+def test_corrupt_draft_payload_is_reported_not_fatal(store):
+    propose(store)
+    store.conn.execute(
+        "UPDATE events SET payload_json = 'not json' WHERE external_id = "
+        "(SELECT external_id FROM events ORDER BY local_date LIMIT 1)"
+    )
+    store.conn.commit()
+
+    report = write_tools.commit_plan(store, FakeIntervals(), "2026-12-24", "2027-01-05")
+
+    assert len(report["errors"]) == 1
+    assert "载荷" in report["errors"][0]["error"]
+    assert len(report["pushed"]) == report["drafts"] - 1
+
+
 def test_manual_wellness_wins_over_device_data(store, ownership):
     store.apply_wellness_field("2026-12-24", "weight", 70.0, "garmin", "2026-12-24T00:00:00", ownership)
 

@@ -140,7 +140,9 @@ class IntervalsAdapter:
             f"/athlete/{self.user_id}/events/bulk-delete",
             json=[{"external_id": external_id} for external_id in external_ids],
         )
-        return int(data) if isinstance(data, int) else 0
+        if not isinstance(data, int):
+            raise IntervalsError(f"删除事件返回了意外响应: {data!r}")
+        return data
 
     def upsert_events(self, events: list[dict]) -> list:
         if not events:

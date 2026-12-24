@@ -291,6 +291,25 @@ def test_intervals_error_carries_hint():
     assert "401" in str(excinfo.value) and "api_key" in str(excinfo.value)
 
 
+def test_intervals_delete_events():
+    session = FakeSession({"/events/bulk-delete": FakeResponse(2)})
+    adapter = icu.IntervalsAdapter(api_key="k", session=session)
+
+    assert adapter.delete_events([]) == 0
+    assert session.calls == []
+    assert adapter.delete_events(["eh-1", "eh-2"]) == 2
+    assert session.calls[-1]["method"] == "PUT"
+    assert session.calls[-1]["json"] == [{"external_id": "eh-1"}, {"external_id": "eh-2"}]
+
+
+def test_intervals_delete_events_rejects_unexpected_response():
+    session = FakeSession({"/events/bulk-delete": FakeResponse({"deleted": 1})})
+    adapter = icu.IntervalsAdapter(api_key="k", session=session)
+
+    with pytest.raises(icu.IntervalsError):
+        adapter.delete_events(["eh-1"])
+
+
 def test_intervals_upsert_events():
     session = FakeSession({"/events/bulk": FakeResponse([{"id": 1}])})
     adapter = icu.IntervalsAdapter(api_key="k", session=session)
