@@ -25,12 +25,20 @@ def load_config(path: str) -> dict:
         raise ConfigError(f"配置文件不是合法 JSON: {e}") from e
     if not isinstance(config, dict):
         raise ConfigError("配置必须是 JSON 对象")
+    return validate(config, require_sources="athletes" not in config)
 
-    for section, key in REQUIRED_KEYS:
-        section_value = config.get(section)
-        value = section_value.get(key) if isinstance(section_value, dict) else None
-        if not value:
-            raise ConfigError(f"配置缺少或为空: {section}.{key}")
+
+def validate(config: dict, require_sources: bool = True) -> dict:
+    """Normalise and check a config (or a resolved athlete profile)."""
+    if not isinstance(config, dict):
+        raise ConfigError("配置必须是 JSON 对象")
+
+    if require_sources:
+        for section, key in REQUIRED_KEYS:
+            section_value = config.get(section)
+            value = section_value.get(key) if isinstance(section_value, dict) else None
+            if not value:
+                raise ConfigError(f"配置缺少或为空: {section}.{key}")
 
     config.setdefault("db", "data/endurance-hub.db")
     config.setdefault("web", {"host": "127.0.0.1", "port": 8787})
@@ -87,6 +95,17 @@ def load_config(path: str) -> dict:
         if not isinstance(zwift.get("fit_dir"), str) or not zwift["fit_dir"]:
             raise ConfigError("配置缺少或为空: zwift.fit_dir")
 
+    athletes = config.get("athletes")
+    if athletes is not None:
+        if not isinstance(athletes, dict) or not athletes:
+            raise ConfigError("配置非法: athletes 必须是非空对象")
+        for athlete, profile in athletes.items():
+            if not isinstance(profile, dict):
+                raise ConfigError(f"配置非法: athletes.{athlete} 必须是对象")
+        default = config.get("default_athlete")
+        if default is not None and default not in athletes:
+            raise ConfigError(f"配置非法: default_athlete 不在 athletes 中: {default}")
+
     return config
 
 
@@ -97,17 +116,23 @@ def _write_config(path: str, config: dict) -> None:
     os.replace(tmp_path, path)
 
 
-def update_xiaomi_token(path: str, token: dict) -> None:
-    """Write a refreshed Xiaomi token back to the config file, leaving other fields intact."""
+def _profile_root(config: dict, athlete: str | None) -> dict:
+    if athlete is None:
+        return config
+    return config.setdefault("athletes", {}).setdefault(athlete, {})
+
+
+def update_xiaomi_token(path: str, token: dict, athlete: str | None = None) -> None:
+    """Write a refreshed Xiaomi token back, leaving other fields intact."""
     with open(path, encoding="utf-8") as handle:
         config = json.load(handle)
-    config.setdefault("xiaomi", {})["token"] = token
+    _profile_root(config, athlete).setdefault("xiaomi", {})["token"] = token
     _write_config(path, config)
 
 
-def update_strava_token(path: str, token: dict) -> None:
+def update_strava_token(path: str, token: dict, athlete: str | None = None) -> None:
     """Write refreshed Strava OAuth tokens back to the config file."""
     with open(path, encoding="utf-8") as handle:
         config = json.load(handle)
-    config.setdefault("strava", {}).update(token)
+    _profile_root(config, athlete).setdefault("strava", {}).update(token)
     _write_config(path, config)

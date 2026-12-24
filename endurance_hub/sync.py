@@ -34,7 +34,7 @@ def _date_of(ts: int) -> str:
     return datetime.date.fromtimestamp(ts).isoformat()
 
 
-def _sync_xiaomi(reader, config, store, garmin, ownership, report, fetched_at, dry_run, config_path):
+def _sync_xiaomi(reader, config, store, garmin, ownership, report, fetched_at, dry_run, config_path, athlete):
     """Fetch weigh-ins, store them all, push only a recent window to Garmin.
 
     Returns the latest record per date so the wellness pass can use them.
@@ -43,7 +43,7 @@ def _sync_xiaomi(reader, config, store, garmin, ownership, report, fetched_at, d
     try:
         refreshed = reader.login(config["xiaomi"].get("token"))
         if refreshed and config_path and not dry_run:
-            update_xiaomi_token(config_path, refreshed)
+            update_xiaomi_token(config_path, refreshed, athlete)
         records = reader.fetch_weights()
     except Exception as e:
         _fail(report, store, "xiaomi", "weights", e, dry_run)
@@ -101,6 +101,7 @@ def run_sync(
     dry_run: bool = False,
     today: datetime.date | None = None,
     config_path: str | None = None,
+    athlete: str | None = None,
 ) -> dict:
     sync_config = config.get("sync", {})
     days = sync_config.get("days", 7) if days is None else days
@@ -129,7 +130,7 @@ def run_sync(
     with store.batch():
         if xiaomi is not None:
             latest_by_date = _sync_xiaomi(
-                xiaomi, config, store, garmin, ownership, report, fetched_at, dry_run, config_path
+                xiaomi, config, store, garmin, ownership, report, fetched_at, dry_run, config_path, athlete
             )
             for date, record in latest_by_date.items():
                 if date not in candidates:
@@ -235,7 +236,7 @@ def run_sync(
         # A token refresh can happen even when the activity fetch then fails, so
         # persist it regardless of the outcome above.
         if strava is not None and not dry_run and config_path and strava.token_changed:
-            update_strava_token(config_path, strava.token)
+            update_strava_token(config_path, strava.token, athlete)
 
         if intervals is not None:
             try:

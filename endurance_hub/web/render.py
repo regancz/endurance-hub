@@ -53,6 +53,13 @@ def esc(value) -> str:
     return html.escape("" if value is None else str(value))
 
 
+def num(value) -> str:
+    """Render a stored number without a pointless trailing .0."""
+    if isinstance(value, float) and value.is_integer():
+        return esc(int(value))
+    return esc(value)
+
+
 def layout(title: str, body: str, nav: bool = True) -> str:
     return (
         "<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">"
@@ -144,7 +151,7 @@ def _snapshot_body(snapshot: dict, assessment: dict) -> str:
     signals = [
         [
             esc(SIGNAL_LABELS.get(s["metric"], s["metric"])),
-            esc(s["value"]),
+            num(s["value"]),
             esc(s["rule"]),
             badge(s["level"]),
             esc(s["source"]),
@@ -154,7 +161,7 @@ def _snapshot_body(snapshot: dict, assessment: dict) -> str:
     wellness_rows = [
         [
             esc(FIELD_LABELS.get(field, field)),
-            esc(entry["value"]),
+            num(entry["value"]),
             esc(entry["source"] or "—"),
             esc(entry["fetched_at"] or "—"),
         ]

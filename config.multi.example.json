@@ -1,0 +1,32 @@
+{
+  "garmin": {
+    "email": "SHARED_GARMIN_EMAIL",
+    "password": "SHARED_GARMIN_PASSWORD",
+    "domain": "COM",
+    "tokenstore": "data/garmin_tokens"
+  },
+  "intervals_icu": {
+    "user_id": "0",
+    "api_key": "SHARED_INTERVALS_ICU_API_KEY"
+  },
+  "sync": {
+    "days": 7,
+    "write_back": true,
+    "xiaomi_days": 30
+  },
+  "default_athlete": "alice",
+  "athletes": {
+    "alice": {
+      "db": "data/alice.db"
+    },
+    "bob": {
+      "db": "postgresql://user:pw@localhost/endurance_bob",
+      "garmin": {
+        "email": "BOB_GARMIN_EMAIL",
+        "password": "BOB_GARMIN_PASSWORD",
+        "domain": "CN",
+        "tokenstore": "data/bob_garmin_tokens"
+      }
+    }
+  }
+}

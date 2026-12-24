@@ -3,6 +3,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
+from endurance_hub.profiles import ProfileError
 from endurance_hub.service import query, recovery
 from endurance_hub.web import app, render
 
@@ -90,6 +91,38 @@ def test_race_routes(store, ownership):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_athlete_query_parameter_selects_the_dataset(store, ownership, tmp_path):
+    from endurance_hub.store import Store
+
+    other = Store(str(tmp_path / "bob.db"))
+    other.apply_wellness_field("2026-12-24", "hrv", 70, "intervals", FETCHED, ownership)
+    store.apply_wellness_field("2026-12-24", "hrv", 48, "intervals", FETCHED, ownership)
+
+    def provider(athlete=None):
+        if athlete == "bob":
+            return other
+        if athlete in (None, "default"):
+            return store
+        raise ProfileError(f"unknown athlete: {athlete}")
+
+    server, base = _serve(provider)
+    try:
+        _, default_body = _get(base + "/day/2026-12-24")
+        _, bob_body = _get(base + "/day/2026-12-24?athlete=bob")
+        assert "<td>48</td>" in default_body and "<td>70</td>" not in default_body
+        assert "<td>70</td>" in bob_body
+
+        try:
+            _get(base + "/day/2026-12-24?athlete=carol")
+            raise AssertionError("expected 404")
+        except urllib.error.HTTPError as e:
+            assert e.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        other.close()
 
 
 def _serve(store):

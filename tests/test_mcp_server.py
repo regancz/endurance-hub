@@ -51,6 +51,38 @@ def test_tools_are_registered_and_callable(tmp_path, ownership):
     assert "lag_hours" in payload["freshness"]
 
 
+def test_tools_read_the_selected_athlete(tmp_path, ownership):
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "garmin": {"email": "a@b.c", "password": "x", "domain": "COM"},
+                "intervals_icu": {"user_id": "0", "api_key": "k"},
+                "athletes": {
+                    "alice": {"db": str(tmp_path / "alice.db")},
+                    "bob": {"db": str(tmp_path / "bob.db")},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    for name, hrv in (("alice", 48), ("bob", 70)):
+        store = Store(str(tmp_path / f"{name}.db"))
+        store.apply_wellness_field("2026-12-24", "hrv", hrv, "intervals", FETCHED, ownership)
+        store.close()
+
+    server = build_server(str(config_path))
+
+    def hrv_for(athlete):
+        result = asyncio.run(
+            server.call_tool("daily_snapshot", {"date": "2026-12-24", "athlete": athlete})
+        )
+        return json.loads(result.content[0].text)["snapshot"]["wellness"]["hrv"]["value"]
+
+    assert hrv_for("alice") == 48
+    assert hrv_for("bob") == 70
+
+
 def test_write_tools_are_hidden_by_default(tmp_path):
     assert _tool_names(build_server(_write_config(tmp_path))) == READ_TOOLS
 

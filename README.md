@@ -95,6 +95,24 @@ pip install -e ".[postgres,garmin,mcp]"
 
 The store keeps one connection per thread and writes `?` placeholders; the PostgreSQL backend translates them and applies its own schema. Both dialects declare the same tables and columns, and that parity is asserted in the tests. The PostgreSQL path has **not** been exercised against a live server in this environment — the adapter is covered by tests against a fake driver.
 
+## Multiple athletes
+
+Each athlete gets its own dataset — profiles never share a store. A profile inherits the top-level config and overrides what it needs; without an explicit `db` it gets `data/<id>.db`. See `config.multi.example.json`.
+
+```json
+{
+  "default_athlete": "alice",
+  "athletes": {
+    "alice": { "db": "data/alice.db" },
+    "bob": { "db": "postgresql://user:pw@host/bob", "garmin": { "email": "...", "password": "...", "domain": "CN" } }
+  }
+}
+```
+
+- CLI: `--athlete <id>`; `sync` and `doctor` also accept `--athlete all`
+- Dashboard: `?athlete=<id>` on any page
+- MCP: every tool takes an optional `athlete`
+
 ## Training plans (propose → confirm → commit)
 
 `endurance plan --event-date 2027-03-01 --distance-km 100 --sport cycling --hours 8` generates a periodised plan and stores it as **local drafts**. Nothing leaves the machine until you run `endurance plan-commit --yes`, which upserts the drafts into Intervals.icu by `external_id` (idempotent) and marks them synced. A failed push keeps the drafts.
@@ -174,8 +192,12 @@ The skill works without MCP too — it falls back to `endurance snapshot --date 
 
 - **v0.1** — Garmin + Intervals.icu + Xiaomi scale, SQLite, ownership + provenance, dashboard, 3 read-only MCP tools, recovery verdict, coaching skill.
 - **v0.2** — Strava + Zwift FIT import, Garmin-side HRV / resting HR / sleep, scheduled GitHub Actions sync, BLE scale discovery with a decoder registry.
-- **v0.3 (current)** — training-plan drafts written back to Intervals.icu (propose → confirm → commit), race-readiness report, gated MCP write tools, manual wellness entries.
-- **Deferred** — Postgres backend and verified BLE scale decoders. Both need hardware or a server that this environment does not have, and shipping an unverifiable database dialect or weight decoder is worse than not shipping it.
+- **v0.3** — training-plan drafts written back to Intervals.icu (propose → confirm → commit), race-readiness report, gated MCP write tools, manual wellness entries.
+- **v0.4** — BLE scale decoding and reads (`scale-read`), static HTML day report, Docker image.
+- **v0.5** — PostgreSQL backend behind a small database adapter.
+- **v1.0 (current)** — multiple athletes, each with its own dataset.
+
+Everything is implemented; what remains is verification against live services, listed under Development.
 
 ## Development
 
@@ -184,7 +206,14 @@ pip install -e ".[dev,mcp]"
 python -m pytest -q
 ```
 
-Adapters are fully mocked in tests; no test touches the network. Live API shapes still need verification against real accounts — the Garmin HRV / resting-HR payloads, the Strava and Zwift activity shapes, and the Intervals.icu event payloads for plan commits are implemented from documentation, not from captured responses. `endurance sync --dry-run` and `endurance plan-commit --dry-run` show exactly what would be written.
+Adapters are fully mocked in tests; no test touches the network. Implemented from documentation rather than captured responses, so these still need a live check:
+
+- Garmin HRV / resting-HR payloads, Strava and Zwift activity shapes
+- Intervals.icu event payloads for plan commits
+- the PostgreSQL backend (covered against a fake driver, not a server)
+- the `mi-scale` BLE decoder (the SIG 0x2A9D decoder follows the spec)
+
+`endurance sync --dry-run`, `endurance plan-commit --dry-run` and `endurance scale-scan` show exactly what would be read or written.
 
 ## Credits
 

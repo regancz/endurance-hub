@@ -9,6 +9,7 @@ import sys
 from .config import ConfigError, load_config
 from .db import is_postgres
 from .ownership import Ownership, OwnershipError
+from .profiles import ProfileError, athlete_ids, default_athlete, resolve
 from .service import query, recovery
 from .service.plan import PlanError
 from .service.race import RaceError, assess_race
@@ -27,37 +28,44 @@ from .web import render
 from .sync import run_sync
 
 
-def _load(args):
-    config = load_config(args.config)
-    ownership = Ownership.load(args.ownership)
-    target = config["db"]
+def _open_store(target: str) -> Store:
     if not is_postgres(target):
         os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-    return config, ownership, Store(target)
+    return Store(target)
 
 
-def cmd_sync(args) -> int:
-    if args.days is not None and args.days < 1:
-        print("--days 必须 >= 1", file=sys.stderr)
-        return 1
+def _load(args):
+    """Resolve the requested athlete profile and open its store."""
+    config = load_config(args.config)
+    ownership = Ownership.load(args.ownership)
+    profile = resolve(config, getattr(args, "athlete", None))
+    return profile, ownership, _open_store(profile["db"])
 
-    config, ownership, store = _load(args)
+
+def _selected_athletes(config: dict, requested: str | None) -> list[str | None]:
+    if requested == "all":
+        return athlete_ids(config)
+    return [requested]
+
+
+def _sync_profile(profile: dict, ownership, args) -> int:
+    store = _open_store(profile["db"])
     try:
         try:
-            garmin = build_garmin(config)
-            intervals = build_intervals(config)
-            xiaomi = build_xiaomi(config)
-            strava = build_strava(config)
-            zwift = build_zwift(config)
+            garmin = build_garmin(profile)
+            intervals = build_intervals(profile)
+            xiaomi = build_xiaomi(profile)
+            strava = build_strava(profile)
+            zwift = build_zwift(profile)
         except SourceError as e:
-            print(f"数据源不可用: {e}", file=sys.stderr)
+            print(f"[{profile['athlete']}] 数据源不可用: {e}", file=sys.stderr)
             return 1
         except Exception as e:
-            print(f"数据源初始化失败: {e}", file=sys.stderr)
+            print(f"[{profile['athlete']}] 数据源初始化失败: {e}", file=sys.stderr)
             return 1
 
         report = run_sync(
-            config,
+            profile,
             store,
             ownership,
             garmin=garmin,
@@ -68,11 +76,13 @@ def cmd_sync(args) -> int:
             days=args.days,
             dry_run=args.dry_run,
             config_path=args.config,
+            athlete=None if profile["athlete"] == "default" else profile["athlete"],
         )
     finally:
         store.close()
 
     marker = " (dry-run)" if args.dry_run else ""
+    print(f"[{profile['athlete']}]", end=" ")
     written = sum(len(fields) for fields in report["wellness"].values())
     print(
         f"sync{marker}: days={len(report['dates'])} wellness_fields={written} "
@@ -96,38 +106,75 @@ def cmd_sync(args) -> int:
     return 1 if report["errors"] or body["errors"] else 0
 
 
+def cmd_sync(args) -> int:
+    if args.days is not None and args.days < 1:
+        print("--days 必须 >= 1", file=sys.stderr)
+        return 1
+
+    config = load_config(args.config)
+    ownership = Ownership.load(args.ownership)
+    failures = 0
+    for athlete in _selected_athletes(config, args.athlete):
+        profile = resolve(config, athlete)
+        failures += _sync_profile(profile, ownership, args)
+    return 1 if failures else 0
+
+
 def cmd_doctor(args) -> int:
     try:
-        config, ownership, store = _load(args)
-    except (ConfigError, OwnershipError) as e:
+        config = load_config(args.config)
+        ownership = Ownership.load(args.ownership)
+        profiles = [resolve(config, athlete) for athlete in _selected_athletes(config, args.athlete)]
+    except (ConfigError, OwnershipError, ProfileError) as e:
         print(f"配置错误: {e}", file=sys.stderr)
         return 1
 
-    try:
-        print(f"db: {config['db']}")
-        print(f"ownership: {len(ownership.tables)} 张表")
-        fresh = query.freshness(store)
-        print(f"最近采集: {fresh['latest_fetched_at'] or '—'}（滞后 {fresh['lag_hours']} 小时）")
-        rows = query.sources_health(store)
-        if not rows:
-            print("尚未同步过，先跑 endurance sync")
-        for row in rows:
-            status = "ok" if not row["last_error"] else f"error x{row['retry_count']}"
-            print(f"  {row['adapter']}/{row['resource']}: {status} watermark={row['watermark'] or '—'}")
-    finally:
-        store.close()
+    for profile in profiles:
+        store = _open_store(profile["db"])
+        try:
+            _doctor_report(profile, ownership, store)
+        finally:
+            store.close()
     return 0
+
+
+def _doctor_report(profile: dict, ownership, store) -> None:
+    print(f"athlete: {profile['athlete']}")
+    print(f"  db: {profile['db']}")
+    print(f"  ownership: {len(ownership.tables)} 张表")
+    fresh = query.freshness(store)
+    print(f"  最近采集: {fresh['latest_fetched_at'] or '—'}（滞后 {fresh['lag_hours']} 小时）")
+    rows = query.sources_health(store)
+    if not rows:
+        print("  尚未同步过，先跑 endurance sync")
+    for row in rows:
+        status = "ok" if not row["last_error"] else f"error x{row['retry_count']}"
+        print(f"  {row['adapter']}/{row['resource']}: {status} watermark={row['watermark'] or '—'}")
 
 
 def cmd_serve(args) -> int:
     from .web.app import serve
 
-    config, _, store = _load(args)
+    config = load_config(args.config)
+    stores: dict[str, Store] = {}
+
+    def store_for(athlete=None):
+        profile = resolve(config, athlete)
+        key = profile["athlete"]
+        if key not in stores:
+            stores[key] = _open_store(profile["db"])
+        return stores[key]
+
     web = config.get("web", {})
     try:
-        serve(store, host=args.host or web.get("host", "127.0.0.1"), port=args.port or web.get("port", 8787))
+        serve(
+            store_for,
+            host=args.host or web.get("host", "127.0.0.1"),
+            port=args.port or web.get("port", 8787),
+        )
     finally:
-        store.close()
+        for store in stores.values():
+            store.close()
     return 0
 
 
@@ -317,6 +364,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="endurance", description="endurance-hub 数据中枢")
     parser.add_argument("--config", default="config.json", help="配置文件路径")
     parser.add_argument("--ownership", default="ownership.yaml", help="字段所有权矩阵路径")
+    parser.add_argument(
+        "--athlete",
+        default=None,
+        help="athlete id；sync/doctor 可用 all 表示全部",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     sync = sub.add_parser("sync", help="从各数据源同步到本地")
@@ -376,7 +428,11 @@ def main(argv: list[str] | None = None) -> int:
     scale_read.set_defaults(func=cmd_scale_read)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (ConfigError, OwnershipError, ProfileError) as e:
+        print(f"配置错误: {e}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

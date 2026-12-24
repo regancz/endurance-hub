@@ -122,6 +122,61 @@ def test_load_does_not_create_a_directory_for_a_dsn(tmp_path, monkeypatch, fake_
     assert not [name for name in tmp_path.iterdir() if name.is_dir()]
 
 
+def _multi_config(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(
+        json.dumps(
+            {
+                "garmin": {"email": "a@b.c", "password": "x", "domain": "COM"},
+                "intervals_icu": {"user_id": "0", "api_key": "k"},
+                "athletes": {
+                    "alice": {"db": str(tmp_path / "alice.db")},
+                    "bob": {
+                        "db": str(tmp_path / "bob.db"),
+                        "garmin": {"email": "bob@x", "password": "p", "domain": "COM"},
+                    },
+                },
+                "default_athlete": "alice",
+            }
+        ),
+        encoding="utf-8",
+    )
+    return str(path)
+
+
+def test_doctor_lists_every_athlete(tmp_path, capsys):
+    code = cli.main(
+        ["--config", _multi_config(tmp_path), "--ownership", OWNERSHIP, "--athlete", "all", "doctor"]
+    )
+
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "athlete: alice" in output and "athlete: bob" in output
+
+
+def test_snapshot_uses_the_selected_athlete(tmp_path, capsys):
+    code = cli.main(
+        [
+            "--config", _multi_config(tmp_path), "--ownership", OWNERSHIP,
+            "--athlete", "bob", "snapshot", "--date", "2026-12-24",
+        ]
+    )
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["snapshot"]["date"] == "2026-12-24"
+    assert (tmp_path / "bob.db").exists()
+    assert not (tmp_path / "alice.db").exists()
+
+
+def test_unknown_athlete_exits_with_an_error(tmp_path, capsys):
+    code = cli.main(
+        ["--config", _multi_config(tmp_path), "--ownership", OWNERSHIP, "--athlete", "carol", "snapshot"]
+    )
+
+    assert code == 1
+    assert "配置错误" in capsys.readouterr().err
+
+
 def test_race_command_rejects_a_past_event(tmp_path, capsys):
     assert _run(tmp_path, "race", "--event-date", "2020-01-01", "--distance-km", "42.2") == 1
     assert "无法评估" in capsys.readouterr().err
