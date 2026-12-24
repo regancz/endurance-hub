@@ -16,18 +16,21 @@
 version: 1
 
 wellness:
-  # v0.1 reads these five from Garmin (parsers proven in garmin-icu-sync) and
-  # writes them back to Intervals.icu as a field-level merge.
+  # Parsers proven in garmin-icu-sync; written back to Intervals.icu as a
+  # field-level merge.
   avgSleepingHR: { priority: [garmin], write_to: [intervals], conflict: owner_wins }
   respiration:   { priority: [garmin], write_to: [intervals], conflict: owner_wins }
   readiness:     { priority: [garmin], write_to: [intervals], conflict: owner_wins }
   weight:        { priority: [xiaomi, garmin], write_to: [intervals], conflict: owner_wins }
   bodyFat:       { priority: [xiaomi, garmin], write_to: [intervals], conflict: owner_wins }
-  # Intervals.icu is the only source for these in v0.1; Garmin-side parsers land in v0.2.
-  restingHR:     { priority: [intervals], conflict: owner_wins }
-  hrv:           { priority: [intervals], conflict: owner_wins }
-  sleepSecs:     { priority: [intervals], conflict: owner_wins }
-  sleepScore:    { priority: [intervals], conflict: owner_wins }
+  # Read from Garmin since v0.2 (parsers not yet verified against a live account),
+  # with Intervals.icu as fallback. Not written back: ICU already receives these
+  # from Garmin's own sync.
+  restingHR:     { priority: [garmin, intervals], conflict: owner_wins }
+  hrv:           { priority: [garmin, intervals], conflict: owner_wins }
+  sleepSecs:     { priority: [garmin, intervals], conflict: owner_wins }
+  sleepScore:    { priority: [garmin, intervals], conflict: owner_wins }
+  # Intervals.icu only.
   steps:         { priority: [intervals], conflict: owner_wins }
   ctl:           { priority: [intervals], conflict: owner_wins }
   atl:           { priority: [intervals], conflict: owner_wins }
@@ -45,7 +48,7 @@ body_composition:
   bmi:           { priority: [xiaomi], write_to: [garmin], conflict: owner_wins }
 
 activities:
-  "*":           { priority: [garmin, intervals], conflict: owner_wins }
+  "*":           { priority: [garmin, intervals, strava, zwift], conflict: owner_wins }
 
 events:
   "*":           { priority: [local], write_to: [intervals], conflict: owner_wins }

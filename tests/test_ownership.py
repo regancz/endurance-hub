@@ -4,7 +4,9 @@ from endurance_hub.ownership import FILL_ONLY, NEVER, OWNER_WINS, Ownership, Own
 
 
 def test_rule_falls_back_to_wildcard(ownership):
-    assert ownership.rule("activities", "anything").priority == ("garmin", "intervals")
+    assert ownership.rule("activities", "anything").priority == (
+        "garmin", "intervals", "strava", "zwift",
+    )
     assert ownership.rule("wellness", "nope") is None
 
 

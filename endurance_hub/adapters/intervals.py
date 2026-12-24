@@ -7,6 +7,7 @@ field-level merges: only the keys present in the payload are touched.
 
 import requests
 
+from ..sports import canonical_sport
 from ..timeutil import iso_seconds
 
 SOURCE = "intervals"
@@ -42,7 +43,7 @@ def parse_activity(raw: dict) -> dict:
         "source_id": None if activity_id is None else str(activity_id),
         "start_utc": iso_seconds(raw.get("start_date") or start_local),
         "local_date": start_local[:10] or None,
-        "sport": raw.get("type"),
+        "sport": canonical_sport(raw.get("type")),
         "name": raw.get("name"),
         "duration_s": raw.get("moving_time"),
         "distance_m": raw.get("distance"),
@@ -61,7 +62,7 @@ def parse_event(raw: dict) -> dict:
         "external_id": None if event_id is None else str(event_id),
         "local_date": start_local[:10] or None,
         "category": raw.get("category"),
-        "sport": raw.get("type"),
+        "sport": canonical_sport(raw.get("type")),
         "name": raw.get("name"),
         "description": raw.get("description"),
         "payload": raw,

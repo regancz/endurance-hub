@@ -6,7 +6,9 @@ source stay free of optional dependencies.
 
 from .adapters.garmin import GarminAdapter
 from .adapters.intervals import IntervalsAdapter
+from .adapters.strava import StravaAdapter
 from .adapters.xiaomi import build_reader
+from .adapters.zwift import ZwiftAdapter
 
 
 class SourceError(Exception):
@@ -33,3 +35,23 @@ def build_xiaomi(config: dict):
     if "xiaomi" not in config:
         return None
     return build_reader(config["xiaomi"])
+
+
+def build_strava(config: dict) -> StravaAdapter | None:
+    strava = config.get("strava")
+    if not strava:
+        return None
+    return StravaAdapter(
+        client_id=strava["client_id"],
+        client_secret=strava["client_secret"],
+        refresh_token=strava["refresh_token"],
+        access_token=strava.get("access_token"),
+        expires_at=strava.get("expires_at") or 0,
+    )
+
+
+def build_zwift(config: dict) -> ZwiftAdapter | None:
+    zwift = config.get("zwift")
+    if not zwift:
+        return None
+    return ZwiftAdapter(zwift["fit_dir"])

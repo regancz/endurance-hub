@@ -9,7 +9,14 @@ import sys
 from .config import ConfigError, load_config
 from .ownership import Ownership, OwnershipError
 from .service import query, recovery
-from .sources import SourceError, build_garmin, build_intervals, build_xiaomi
+from .sources import (
+    SourceError,
+    build_garmin,
+    build_intervals,
+    build_strava,
+    build_xiaomi,
+    build_zwift,
+)
 from .store import Store
 from .sync import run_sync
 
@@ -33,6 +40,8 @@ def cmd_sync(args) -> int:
             garmin = build_garmin(config)
             intervals = build_intervals(config)
             xiaomi = build_xiaomi(config)
+            strava = build_strava(config)
+            zwift = build_zwift(config)
         except SourceError as e:
             print(f"数据源不可用: {e}", file=sys.stderr)
             return 1
@@ -47,6 +56,8 @@ def cmd_sync(args) -> int:
             garmin=garmin,
             intervals=intervals,
             xiaomi=xiaomi,
+            strava=strava,
+            zwift=zwift,
             days=args.days,
             dry_run=args.dry_run,
             config_path=args.config,
@@ -127,6 +138,29 @@ def cmd_snapshot(args) -> int:
     return 0
 
 
+def cmd_scale_scan(args) -> int:
+    from .adapters import scale_ble
+
+    try:
+        devices = scale_ble.scan(timeout=args.timeout)
+    except scale_ble.BleError as e:
+        print(f"蓝牙不可用: {e}", file=sys.stderr)
+        return 1
+
+    if not devices:
+        print("未发现设备")
+        return 0
+    for device in devices:
+        print(f"{device['address']}  rssi={device['rssi']}  name={device['name'] or '—'}")
+        if device["service_uuids"]:
+            print(f"    services: {', '.join(device['service_uuids'])}")
+        for company, payload in device["manufacturer_data"].items():
+            print(f"    manufacturer {company}: {payload}")
+        for uuid, payload in device["service_data"].items():
+            print(f"    service {uuid}: {payload}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="endurance", description="endurance-hub 数据中枢")
     parser.add_argument("--config", default="config.json", help="配置文件路径")
@@ -149,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     snapshot = sub.add_parser("snapshot", help="输出某天的快照与恢复判断（JSON）")
     snapshot.add_argument("--date", default=None, help="YYYY-MM-DD，默认今天")
     snapshot.set_defaults(func=cmd_snapshot)
+
+    scale_scan = sub.add_parser("scale-scan", help="扫描附近 BLE 设备（用于识别体重秤）")
+    scale_scan.add_argument("--timeout", type=float, default=10.0, help="扫描秒数")
+    scale_scan.set_defaults(func=cmd_scale_scan)
 
     args = parser.parse_args(argv)
     return args.func(args)

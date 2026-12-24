@@ -24,6 +24,16 @@
       "ssecurity": ""
     }
   },
+  "strava": {
+    "client_id": "YOUR_STRAVA_CLIENT_ID",
+    "client_secret": "YOUR_STRAVA_CLIENT_SECRET",
+    "refresh_token": "YOUR_STRAVA_REFRESH_TOKEN",
+    "access_token": "",
+    "expires_at": 0
+  },
+  "zwift": {
+    "fit_dir": "~/Documents/Zwift/Activities"
+  },
   "sync": {
     "days": 7,
     "write_back": true,

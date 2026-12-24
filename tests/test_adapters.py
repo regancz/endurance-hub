@@ -29,6 +29,55 @@ def test_parse_avg_sleeping_hr():
     assert garmin_adapter.parse_avg_sleeping_hr({}) is None
 
 
+def test_sports_are_canonicalised_across_sources():
+    garmin_record = garmin_adapter.parse_activity({"activityType": {"typeKey": "cycling"}})
+    icu_record = icu.parse_activity({"type": "Ride"})
+    assert garmin_record["sport"] == icu_record["sport"] == "cycling"
+
+
+def test_non_numeric_metrics_are_rejected():
+    assert garmin_adapter.parse_respiration({"avgSleepRespirationValue": "14.5"}) is None
+    assert garmin_adapter.parse_avg_sleeping_hr({"dailySleepDTO": {"avgHeartRate": {"v": 1}}}) is None
+    assert garmin_adapter.parse_sleep_secs({"dailySleepDTO": {"sleepTimeSeconds": "25200"}}) is None
+    assert garmin_adapter.parse_sleep_score({"dailySleepDTO": {"sleepScores": {"overall": {"value": None}}}}) is None
+    assert garmin_adapter.parse_hrv({"hrvSummary": {"lastNightAvg": [46]}}) is None
+    assert garmin_adapter.parse_resting_hr(
+        {"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": [{"value": "52"}]}}}
+    ) is None
+    assert garmin_adapter.parse_weight({"dateWeightList": [{"date": 1, "weight": "72500"}]}) is None
+    assert garmin_adapter.parse_body_fat({"dateWeightList": [{"date": 1, "bodyFat": True}]}) is None
+    assert garmin_adapter.parse_readiness([{"timestamp": "2026-12-24T06:00:00", "score": "72"}]) is None
+
+
+def test_parse_sleep_fields():
+    raw = {
+        "dailySleepDTO": {
+            "sleepTimeSeconds": 25200,
+            "sleepScores": {"overall": {"value": 78}},
+        }
+    }
+    assert garmin_adapter.parse_sleep_secs(raw) == 25200
+    assert garmin_adapter.parse_sleep_score(raw) == 78
+    assert garmin_adapter.parse_sleep_secs({}) is None
+    assert garmin_adapter.parse_sleep_score({"dailySleepDTO": {}}) is None
+    assert garmin_adapter.parse_sleep_score({"dailySleepDTO": {"sleepScores": "nope"}}) is None
+
+
+def test_parse_hrv():
+    assert garmin_adapter.parse_hrv({"hrvSummary": {"lastNightAvg": 46}}) == 46
+    assert garmin_adapter.parse_hrv({"hrvSummary": {}}) is None
+    assert garmin_adapter.parse_hrv({}) is None
+    assert garmin_adapter.parse_hrv(None) is None
+
+
+def test_parse_resting_hr():
+    raw = {"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": [{"value": 52}]}}}
+    assert garmin_adapter.parse_resting_hr(raw) == 52
+    assert garmin_adapter.parse_resting_hr({"allMetrics": {"metricsMap": {}}}) is None
+    assert garmin_adapter.parse_resting_hr({"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": []}}}) is None
+    assert garmin_adapter.parse_resting_hr({}) is None
+
+
 def test_parse_weight_and_body_fat_use_latest_entry():
     raw = {
         "dateWeightList": [
@@ -84,7 +133,19 @@ class FakeGarminClient:
         return [{"timestamp": "2026-12-24T06:00:00", "score": 72}]
 
     def get_sleep_data(self, date):
-        return {"dailySleepDTO": {"avgHeartRate": 51}}
+        return {
+            "dailySleepDTO": {
+                "avgHeartRate": 51,
+                "sleepTimeSeconds": 25200,
+                "sleepScores": {"overall": {"value": 78}},
+            }
+        }
+
+    def get_hrv_data(self, date):
+        return {"hrvSummary": {"lastNightAvg": 46, "weeklyAvg": 49}}
+
+    def get_rhr_day(self, date):
+        return {"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": [{"value": 52}]}}}
 
     def get_activities_by_date(self, oldest, newest):
         return [{"activityId": 1, "startTimeGMT": "2026-12-24T02:00:00", "activityType": {"typeKey": "cycling"}}]
@@ -110,6 +171,10 @@ def test_garmin_adapter_day_metrics():
         "respiration": 14.5,
         "readiness": 72,
         "avgSleepingHR": 51,
+        "sleepSecs": 25200,
+        "sleepScore": 78,
+        "hrv": 46,
+        "restingHR": 52,
         "weight": 72.5,
         "bodyFat": 15.4,
     }

@@ -8,10 +8,10 @@ all — no rows, no watermarks, no token refresh.
 import datetime
 
 from .adapters.xiaomi import to_body_composition
-from .config import update_xiaomi_token
+from .config import update_strava_token, update_xiaomi_token
 from .timeutil import date_range, utc_now_iso
 
-# Wellness write-back targets implemented in v0.1. A supported target whose
+# Wellness write-back targets this version implements. A supported target whose
 # adapter is not configured is skipped, not an error.
 SUPPORTED_WRITE_TARGETS = ("intervals",)
 
@@ -95,6 +95,8 @@ def run_sync(
     garmin=None,
     intervals=None,
     xiaomi=None,
+    strava=None,
+    zwift=None,
     days: int | None = None,
     dry_run: bool = False,
     today: datetime.date | None = None,
@@ -207,7 +209,12 @@ def run_sync(
                 except Exception as e:
                     _fail(report, store, target, f"write_back:{date}", e, dry_run)
 
-        for source, adapter in (("garmin", garmin), ("intervals", intervals)):
+        for source, adapter in (
+            ("garmin", garmin),
+            ("intervals", intervals),
+            ("strava", strava),
+            ("zwift", zwift),
+        ):
             if adapter is None:
                 continue
             try:
@@ -224,6 +231,11 @@ def run_sync(
                 count += 1
             report["activities"][source] = count
             _record(store, source, "activities", newest, dry_run)
+
+        # A token refresh can happen even when the activity fetch then fails, so
+        # persist it regardless of the outcome above.
+        if strava is not None and not dry_run and config_path and strava.token_changed:
+            update_strava_token(config_path, strava.token)
 
         if intervals is not None:
             try:

@@ -1,4 +1,5 @@
 import datetime
+import json
 
 import pytest
 from conftest import FakeGarmin, FakeIntervals, FakeXiaomi
@@ -210,6 +211,74 @@ def test_events_are_stored_read_only(store, ownership, today):
     assert report["events"] == 1
     row = store.conn.execute("SELECT source, sync_status FROM events WHERE external_id='e1'").fetchone()
     assert (row["source"], row["sync_status"]) == ("intervals", "remote")
+
+
+class FakeStrava:
+    def __init__(self, records=None, changed=False):
+        self.records = records or []
+        self.token = {"access_token": "a", "refresh_token": "r", "expires_at": 1}
+        self.token_changed = changed
+
+    def activities(self, oldest, newest):
+        return self.records
+
+
+class FakeZwift:
+    def __init__(self, records=None):
+        self.records = records or []
+
+    def activities(self, oldest, newest):
+        return self.records
+
+
+def test_strava_and_zwift_activities_are_stored_per_source(store, ownership, today):
+    strava = FakeStrava(records=[activity("s1", "2026-12-24T02:00:00")])
+    zwift = FakeZwift(records=[activity("z1", "2026-12-24T06:00:00")])
+
+    report = run_sync(CONFIG, store, ownership, strava=strava, zwift=zwift, today=today)
+
+    assert report["activities"] == {"strava": 1, "zwift": 1}
+    sources = {row["source"] for row in store.conn.execute("SELECT source FROM activities")}
+    assert sources == {"strava", "zwift"}
+
+
+def test_refreshed_strava_token_is_written_back(store, ownership, today, tmp_path):
+    config_path = tmp_path / "config.json"
+    config_path.write_text('{"strava": {"client_id": "cid", "refresh_token": "old"}}', encoding="utf-8")
+    strava = FakeStrava(records=[activity("s1", "2026-12-24T02:00:00")], changed=True)
+
+    run_sync(
+        CONFIG, store, ownership, strava=strava, today=today, config_path=str(config_path)
+    )
+
+    written = json.loads(config_path.read_text(encoding="utf-8"))
+    assert written["strava"]["access_token"] == "a"
+    assert written["strava"]["client_id"] == "cid"
+
+
+def test_dry_run_does_not_write_the_strava_token(store, ownership, today, tmp_path):
+    config_path = tmp_path / "config.json"
+    config_path.write_text('{"strava": {"refresh_token": "old"}}', encoding="utf-8")
+    strava = FakeStrava(records=[activity("s1", "2026-12-24T02:00:00")], changed=True)
+
+    run_sync(
+        CONFIG, store, ownership, strava=strava, today=today, dry_run=True, config_path=str(config_path)
+    )
+
+    assert json.loads(config_path.read_text(encoding="utf-8"))["strava"] == {"refresh_token": "old"}
+
+
+def test_failing_extra_source_does_not_block_others(store, ownership, today):
+    class Broken:
+        def activities(self, oldest, newest):
+            raise RuntimeError("strava down")
+
+    garmin = FakeGarmin(activities=[activity("g1", "2026-12-24T02:00:00")])
+
+    report = run_sync(CONFIG, store, ownership, garmin=garmin, strava=Broken(), today=today)
+
+    assert report["activities"] == {"garmin": 1}
+    assert [e["adapter"] for e in report["errors"]] == ["strava"]
 
 
 def _snapshot(store):

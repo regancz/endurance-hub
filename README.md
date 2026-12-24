@@ -1,8 +1,8 @@
 # endurance-hub
 
-Self-hosted endurance data hub. It pulls Garmin, Intervals.icu and your smart scale into **one local dataset**, keeps per-field provenance, and puts a read-only dashboard, an MCP server and a coaching skill on top.
+Self-hosted endurance data hub. It pulls Garmin, Intervals.icu, Strava, Zwift and your smart scale into **one local dataset**, keeps per-field provenance, and puts a read-only dashboard, an MCP server and a coaching skill on top.
 
-**中文摘要**：自托管的耐力运动数据中枢——把 Garmin / Intervals.icu / 小米秤统一成一份本地数据，每个字段都记来源；之上提供只读看板、MCP server 和教练 skill（恢复判断 / 训练负荷 / 赛事准备）。
+**中文摘要**：自托管的耐力运动数据中枢——把 Garmin / Intervals.icu / Strava / Zwift / 小米秤统一成一份本地数据，每个字段都记来源；之上提供只读看板、MCP server 和教练 skill（恢复判断 / 训练负荷 / 赛事准备）。
 
 Why: the watch, the training platform and the scale each hold a slice of the picture, and none of them talk to each other. This project is the missing join — local-first, no cloud account, no data leaving your machine.
 
@@ -15,12 +15,13 @@ Why: the watch, the training platform and the scale each hold a slice of the pic
 | Local dashboard | `endurance serve` → `http://127.0.0.1:8787` (today / trends / activities / sources) |
 | MCP server | 3 read-only tools for any agent: `daily_snapshot`, `wellness_range`, `activities` |
 | Coaching skill | `skill/` — recovery verdicts with evidence, never invented numbers |
-| CLI | `endurance sync`, `endurance doctor`, `endurance snapshot` |
+| CLI | `endurance sync`, `endurance doctor`, `endurance snapshot`, `endurance scale-scan` |
+| Zero-server mode | `.github/workflows/sync.yml` — daily sync on GitHub Actions |
 
 ## Quickstart
 
 ```bash
-pip install -e ".[garmin,mcp]"          # or: pip install -e .  (CLI + dashboard only)
+pip install -e ".[garmin,mcp]"          # add zwift / ble as needed
 cp config.example.json config.json       # fill in your credentials
 
 endurance sync --days 7                         # pull data into data/endurance-hub.db
@@ -29,6 +30,18 @@ endurance serve                                 # read-only dashboard
 ```
 
 Credentials stay in `config.json`, which is git-ignored. Nothing is uploaded anywhere.
+
+## Sources
+
+| Source | Reads | Writes |
+|---|---|---|
+| Garmin | wellness, activities, body composition | weigh-ins from the scale, owned wellness fields to Intervals.icu |
+| Intervals.icu | wellness, activities, calendar events | field-level wellness merges |
+| Strava | activities (OAuth2 refresh token) | — |
+| Zwift | activities from local FIT files | — |
+| Xiaomi scale | weigh-ins (cloud token) | weigh-ins to Garmin |
+
+Optional extras: `garmin` (garminconnect), `zwift` (fitparse), `ble` (bleak), `mcp`.
 
 ## The idea that makes it different: field ownership
 
@@ -54,8 +67,20 @@ Each stored field keeps `source` and `fetched_at`, so any number can be traced: 
 | `sync.days` | 7 | how many days back to sync |
 | `sync.write_back` | true | push owned fields to Intervals.icu |
 | `sync.xiaomi_days` | 30 | how far back scale weigh-ins are pushed to Garmin (older ones are still stored locally) |
+| `strava.*` | — | `client_id`, `client_secret`, `refresh_token`; refreshed tokens are written back |
+| `zwift.fit_dir` | — | directory with Zwift `.fit` files |
 
 `endurance sync --dry-run` writes nothing at all — no rows, no watermarks, no token refresh — and reports what would be written back.
+
+## Scheduled sync on GitHub Actions
+
+`.github/workflows/sync.yml` runs daily and on demand. Set one secret, `CONFIG_JSON`, to the whole `config.json` content. The Garmin tokenstore and the database are kept in `actions/cache`, so runs stay incremental and no training data is committed to the repo.
+
+Note: GitHub disables scheduled workflows on public repos after 60 days without activity — re-enable it from the Actions tab if that happens.
+
+## BLE scale
+
+`endurance scale-scan` lists nearby BLE devices with their advertised payloads, which is how you identify a scale. Decoding a broadcast into a weight needs a decoder verified against that exact model, so **no decoder is enabled by default** — an unverified guess can never write weights into the store. Register one with `scale_ble.register_decoder(...)` once you have a captured payload.
 
 ## Recovery verdict
 
@@ -74,7 +99,7 @@ The overall level is the worst available signal; a metric with no data is report
 ## Architecture
 
 ```
-adapters/   garmin · intervals · xiaomi        fetch + normalise, no writes
+adapters/   garmin · intervals · strava · zwift · xiaomi · scale_ble   fetch + normalise, no writes
 store.py    SQLite + field provenance          one dataset, per-field source
 ownership.py  who owns what, how conflicts resolve
 sync.py     watermark · idempotent · per-day isolation · write-back
@@ -84,7 +109,7 @@ mcp_tools.py + mcp_server.py                   read-only agent surface
 skill/      SKILL.md + references + install.sh
 ```
 
-Re-running a window is idempotent; a failing day or source never aborts the run; failures land in `sync_state` with a retry counter.
+Re-running a window is idempotent; a failing day or source never aborts the run; failures land in `sync_state` with a retry counter. A whole run commits once.
 
 ## Agent setup
 
@@ -116,9 +141,9 @@ The skill works without MCP too — it falls back to `endurance snapshot --date 
 
 ## Roadmap
 
-- **v0.1 (this release)** — Garmin + Intervals.icu + Xiaomi scale, SQLite, ownership + provenance, dashboard, 3 read-only MCP tools, recovery verdict, coaching skill.
-- **v0.2** — Strava + Zwift FIT import, Garmin-side HRV / resting HR / sleep parsers, BLE scale capture, scheduled GitHub Actions sync.
-- **v0.3** — training-plan drafts written back to Intervals.icu (propose → confirm → commit), race-readiness report, Postgres option.
+- **v0.1** — Garmin + Intervals.icu + Xiaomi scale, SQLite, ownership + provenance, dashboard, 3 read-only MCP tools, recovery verdict, coaching skill.
+- **v0.2 (current)** — Strava + Zwift FIT import, Garmin-side HRV / resting HR / sleep, scheduled GitHub Actions sync, BLE scale discovery with a decoder registry.
+- **v0.3** — training-plan drafts written back to Intervals.icu (propose → confirm → commit), race-readiness report, Postgres option, verified BLE decoders.
 
 ## Development
 
@@ -127,7 +152,7 @@ pip install -e ".[dev,mcp]"
 python -m pytest -q
 ```
 
-Adapters are fully mocked in tests; no test touches the network. Live API shapes for Garmin activities and body composition still need verification against a real account — `endurance sync --dry-run` shows exactly what would be written.
+Adapters are fully mocked in tests; no test touches the network. Live API shapes still need verification against real accounts — the Garmin HRV / resting-HR payloads and the Strava and Zwift activity shapes are implemented from documentation, not from captured responses. `endurance sync --dry-run` shows exactly what would be written.
 
 ## Credits
 

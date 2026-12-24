@@ -6,15 +6,23 @@ Parsers are ported from regancz/garmin-icu-sync so the proven field semantics
 
 import datetime
 
+from ..sports import canonical_sport
 from ..timeutil import iso_seconds, parse_utc
 
 SOURCE = "garmin"
 
 
+def _number(value):
+    """Keep real numbers only: some payloads carry dicts or strings where a metric belongs."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
 def parse_respiration(raw):
     if not isinstance(raw, dict):
         return None
-    return raw.get("avgSleepRespirationValue")
+    return _number(raw.get("avgSleepRespirationValue"))
 
 
 def _snapshot_ts(snapshot: dict) -> str:
@@ -42,7 +50,7 @@ def parse_readiness(raw):
     for snapshot in snapshots[1:]:
         if _more_recent(snapshot, latest):
             latest = snapshot
-    score = latest.get("score")
+    score = _number(latest.get("score"))
     return None if score is None else int(score)
 
 
@@ -52,7 +60,57 @@ def parse_avg_sleeping_hr(raw):
     dto = raw.get("dailySleepDTO")
     if not isinstance(dto, dict):
         return None
-    return dto.get("avgHeartRate")
+    return _number(dto.get("avgHeartRate"))
+
+
+def parse_sleep_secs(raw):
+    dto = raw.get("dailySleepDTO") if isinstance(raw, dict) else None
+    if not isinstance(dto, dict):
+        return None
+    return _number(dto.get("sleepTimeSeconds"))
+
+
+def parse_sleep_score(raw):
+    dto = raw.get("dailySleepDTO") if isinstance(raw, dict) else None
+    if not isinstance(dto, dict):
+        return None
+    scores = dto.get("sleepScores")
+    if not isinstance(scores, dict):
+        return None
+    overall = scores.get("overall")
+    if not isinstance(overall, dict):
+        return None
+    return _number(overall.get("value"))
+
+
+def parse_hrv(raw):
+    """Last night's HRV average.
+
+    The payload shape is inferred from garminconnect's `get_hrv_data` and is not
+    yet verified against a live account, so anything unexpected yields None.
+    """
+    if not isinstance(raw, dict):
+        return None
+    summary = raw.get("hrvSummary")
+    if not isinstance(summary, dict):
+        return None
+    return _number(summary.get("lastNightAvg"))
+
+
+def parse_resting_hr(raw):
+    """Resting heart rate from `get_rhr_day`; unverified against a live account."""
+    if not isinstance(raw, dict):
+        return None
+    metrics = raw.get("allMetrics")
+    if not isinstance(metrics, dict):
+        return None
+    metrics_map = metrics.get("metricsMap")
+    if not isinstance(metrics_map, dict):
+        return None
+    entries = metrics_map.get("WELLNESS_RESTING_HEART_RATE")
+    if not isinstance(entries, list) or not entries or not isinstance(entries[0], dict):
+        return None
+    return _number(entries[0].get("value"))
 
 
 def _latest_weight_entry(raw):
@@ -66,13 +124,13 @@ def _latest_weight_entry(raw):
 
 def parse_weight(raw):
     entry = _latest_weight_entry(raw)
-    grams = entry.get("weight") if entry else None
+    grams = _number(entry.get("weight")) if entry else None
     return None if grams is None else round(grams / 1000, 3)
 
 
 def parse_body_fat(raw):
     entry = _latest_weight_entry(raw)
-    return entry.get("bodyFat") if entry else None
+    return _number(entry.get("bodyFat")) if entry else None
 
 
 def parse_activity(raw: dict) -> dict:
@@ -82,7 +140,7 @@ def parse_activity(raw: dict) -> dict:
         "source_id": None if activity_id is None else str(activity_id),
         "start_utc": iso_seconds(raw.get("startTimeGMT")),
         "local_date": start_local[:10] or None,
-        "sport": (raw.get("activityType") or {}).get("typeKey"),
+        "sport": canonical_sport((raw.get("activityType") or {}).get("typeKey")),
         "name": raw.get("activityName"),
         "duration_s": raw.get("duration"),
         "distance_m": raw.get("distance"),
@@ -100,10 +158,15 @@ class GarminAdapter:
 
     def day_metrics(self, date: str) -> dict:
         body = self.client.get_body_composition(date, date)
+        sleep = self.client.get_sleep_data(date)
         return {
             "respiration": parse_respiration(self.client.get_respiration_data(date)),
             "readiness": parse_readiness(self.client.get_training_readiness(date)),
-            "avgSleepingHR": parse_avg_sleeping_hr(self.client.get_sleep_data(date)),
+            "avgSleepingHR": parse_avg_sleeping_hr(sleep),
+            "sleepSecs": parse_sleep_secs(sleep),
+            "sleepScore": parse_sleep_score(sleep),
+            "hrv": parse_hrv(self.client.get_hrv_data(date)),
+            "restingHR": parse_resting_hr(self.client.get_rhr_day(date)),
             "weight": parse_weight(body),
             "bodyFat": parse_body_fat(body),
         }

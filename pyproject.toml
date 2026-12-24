@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "endurance-hub"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted endurance data hub: unify Garmin / Intervals.icu / smart-scale data into one local store, with an MCP server and a coaching skill on top."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,6 +19,8 @@ dependencies = [
 [project.optional-dependencies]
 garmin = ["garminconnect>=0.3"]
 mcp = ["mcp>=1.0"]
+zwift = ["fitparse>=1.2"]
+ble = ["bleak>=0.22"]
 dev = ["pytest>=8"]
 
 [project.scripts]

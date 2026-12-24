@@ -63,7 +63,29 @@ def load_config(path: str) -> dict:
             raise ConfigError("配置缺少 xiaomi.token 或 xiaomi.password")
         xiaomi.setdefault("model", "yunmai.scales.ms103")
 
+    strava = config.get("strava")
+    if strava is not None:
+        if not isinstance(strava, dict):
+            raise ConfigError("配置非法: strava 必须是对象")
+        for key in ("client_id", "client_secret", "refresh_token"):
+            if not strava.get(key):
+                raise ConfigError(f"配置缺少或为空: strava.{key}")
+
+    zwift = config.get("zwift")
+    if zwift is not None:
+        if not isinstance(zwift, dict):
+            raise ConfigError("配置非法: zwift 必须是对象")
+        if not isinstance(zwift.get("fit_dir"), str) or not zwift["fit_dir"]:
+            raise ConfigError("配置缺少或为空: zwift.fit_dir")
+
     return config
+
+
+def _write_config(path: str, config: dict) -> None:
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as handle:
+        json.dump(config, handle, indent=2, ensure_ascii=False)
+    os.replace(tmp_path, path)
 
 
 def update_xiaomi_token(path: str, token: dict) -> None:
@@ -71,7 +93,12 @@ def update_xiaomi_token(path: str, token: dict) -> None:
     with open(path, encoding="utf-8") as handle:
         config = json.load(handle)
     config.setdefault("xiaomi", {})["token"] = token
-    tmp_path = f"{path}.tmp"
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        json.dump(config, handle, indent=2, ensure_ascii=False)
-    os.replace(tmp_path, path)
+    _write_config(path, config)
+
+
+def update_strava_token(path: str, token: dict) -> None:
+    """Write refreshed Strava OAuth tokens back to the config file."""
+    with open(path, encoding="utf-8") as handle:
+        config = json.load(handle)
+    config.setdefault("strava", {}).update(token)
+    _write_config(path, config)
