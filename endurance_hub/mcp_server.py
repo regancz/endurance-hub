@@ -1,7 +1,9 @@
-"""MCP server exposing the read-only tools. Requires the `mcp` extra.
+"""MCP server exposing the read-only tools, plus write tools when enabled.
 
     pip install "endurance-hub[mcp]"
     ENDURANCE_HUB_CONFIG=config.json python -m endurance_hub.mcp_server
+
+Write tools stay hidden unless `mcp.allow_write` is true in the config.
 """
 
 import datetime
@@ -22,7 +24,74 @@ def _server_class():
         return FastMCP
 
 
-def build_server(config_path: str = "config.json"):
+def _register_write_tools(server, config, store, ownership_path: str) -> None:
+    from .ownership import Ownership
+    from .sources import build_intervals
+    from .write_tools import commit_plan, delete_event, log_wellness, propose_plan
+
+    ownership = Ownership.load(ownership_path)
+
+    @server.tool()
+    def propose_training_plan(
+        event_date: str,
+        distance_m: float,
+        sport: str,
+        weekly_hours: float,
+        start_date: str | None = None,
+        save: bool = True,
+    ) -> dict:
+        """Generate a periodised plan and store it as local drafts. Nothing is pushed.
+
+        Args:
+            event_date: race date, YYYY-MM-DD.
+            distance_m: race distance in metres.
+            sport: e.g. "cycling" or "running".
+            weekly_hours: hours available per week.
+            start_date: plan start, defaults to today.
+            save: store the sessions as local drafts.
+        """
+        return propose_plan(
+            store,
+            event_date=event_date,
+            distance_m=distance_m,
+            sport=sport,
+            weekly_hours=weekly_hours,
+            start_date=start_date,
+            save=save,
+        )
+
+    @server.tool()
+    def commit_training_plan(oldest: str, newest: str, dry_run: bool = False) -> dict:
+        """Push local plan drafts to Intervals.icu.
+
+        Args:
+            oldest: first draft date, YYYY-MM-DD.
+            newest: last draft date, YYYY-MM-DD.
+            dry_run: return the payload without pushing.
+        """
+        return commit_plan(store, build_intervals(config), oldest, newest, dry_run)
+
+    @server.tool()
+    def log_manual_wellness(date: str, fields: dict) -> dict:
+        """Record manual wellness values; they win over device data for those fields.
+
+        Args:
+            date: YYYY-MM-DD.
+            fields: e.g. {"weight": 71.2, "sleepSecs": 28800}.
+        """
+        return log_wellness(store, ownership, date, fields)
+
+    @server.tool()
+    def remove_event(external_id: str) -> dict:
+        """Delete a local draft or event; synced events are removed upstream too.
+
+        Args:
+            external_id: the event's external id.
+        """
+        return delete_event(store, build_intervals(config), external_id)
+
+
+def build_server(config_path: str = "config.json", ownership_path: str = "ownership.yaml"):
     config = load_config(config_path)
     store = Store(config["db"])
     server = _server_class()("endurance-hub")
@@ -59,11 +128,17 @@ def build_server(config_path: str = "config.json"):
         """
         return get_activities(store, oldest, newest, sport, limit)
 
+    if config.get("mcp", {}).get("allow_write"):
+        _register_write_tools(server, config, store, ownership_path)
+
     return server
 
 
 def main() -> None:
-    build_server(os.environ.get("ENDURANCE_HUB_CONFIG", "config.json")).run()
+    build_server(
+        os.environ.get("ENDURANCE_HUB_CONFIG", "config.json"),
+        os.environ.get("ENDURANCE_HUB_OWNERSHIP", "ownership.yaml"),
+    ).run()
 
 
 if __name__ == "__main__":

@@ -9,6 +9,8 @@ import sys
 from .config import ConfigError, load_config
 from .ownership import Ownership, OwnershipError
 from .service import query, recovery
+from .service.plan import PlanError
+from .write_tools import commit_plan, propose_plan
 from .sources import (
     SourceError,
     build_garmin,
@@ -138,6 +140,67 @@ def cmd_snapshot(args) -> int:
     return 0
 
 
+def cmd_plan(args) -> int:
+    _, _, store = _load(args)
+    try:
+        result = propose_plan(
+            store,
+            event_date=args.event_date,
+            distance_m=args.distance_km * 1000,
+            sport=args.sport,
+            weekly_hours=args.hours,
+            start_date=args.start,
+            save=not args.dry_run,
+        )
+    except (PlanError, ValueError) as e:
+        print(f"无法生成计划: {e}", file=sys.stderr)
+        return 1
+    finally:
+        store.close()
+
+    summary = result["summary"]
+    print(
+        f"plan: weeks={summary['weeks']} sessions={summary['sessions']} "
+        f"peak_weekly_tss={summary['peak_weekly_tss']} saved_drafts={result['saved_drafts']}"
+    )
+    for week in result["weeks"]:
+        print(
+            f"  W{week['week']:02d} {week['start']} {week['phase']:6s} "
+            f"{week['tss']:4d} TSS  {week['weeks_left']}w to go"
+        )
+    if args.dry_run:
+        for session in result["sessions"]:
+            print(f"  {session['local_date']} {session['name']:24s} {session['tss']:4d} TSS")
+    return 0
+
+
+def cmd_plan_commit(args) -> int:
+    config, _, store = _load(args)
+    today = datetime.date.today()
+    oldest = args.oldest or today.isoformat()
+    newest = args.newest or (today + datetime.timedelta(days=365)).isoformat()
+    try:
+        intervals = build_intervals(config)
+        if not args.yes and not args.dry_run:
+            preview = commit_plan(store, intervals, oldest, newest, dry_run=True)
+            print(
+                f"{preview['drafts']} draft(s) ready — re-run with --yes to push them to Intervals.icu"
+            )
+            return 0
+        report = commit_plan(store, intervals, oldest, newest, dry_run=args.dry_run)
+    finally:
+        store.close()
+
+    marker = " (dry-run)" if args.dry_run else ""
+    print(
+        f"plan-commit{marker}: drafts={report['drafts']} "
+        f"pushed={len(report['pushed'])} errors={len(report['errors'])}"
+    )
+    for error in report["errors"]:
+        print(f"  {error['error']}", file=sys.stderr)
+    return 1 if report["errors"] else 0
+
+
 def cmd_scale_scan(args) -> int:
     from .adapters import scale_ble
 
@@ -183,6 +246,22 @@ def main(argv: list[str] | None = None) -> int:
     snapshot = sub.add_parser("snapshot", help="输出某天的快照与恢复判断（JSON）")
     snapshot.add_argument("--date", default=None, help="YYYY-MM-DD，默认今天")
     snapshot.set_defaults(func=cmd_snapshot)
+
+    plan = sub.add_parser("plan", help="生成周期化训练计划草案（只存本地，不推送）")
+    plan.add_argument("--event-date", required=True, help="赛事日期 YYYY-MM-DD")
+    plan.add_argument("--distance-km", type=float, required=True, help="赛事距离（公里）")
+    plan.add_argument("--sport", default="cycling", help="项目，默认 cycling")
+    plan.add_argument("--hours", type=float, default=8.0, help="每周可用训练小时")
+    plan.add_argument("--start", default=None, help="计划开始日期，默认今天")
+    plan.add_argument("--dry-run", action="store_true", help="只预览不保存草案")
+    plan.set_defaults(func=cmd_plan)
+
+    plan_commit = sub.add_parser("plan-commit", help="把本地计划草案推送到 Intervals.icu")
+    plan_commit.add_argument("--from", dest="oldest", default=None, help="起始日期，默认今天")
+    plan_commit.add_argument("--to", dest="newest", default=None, help="结束日期，默认一年后")
+    plan_commit.add_argument("--dry-run", action="store_true", help="只显示将推送的内容")
+    plan_commit.add_argument("--yes", action="store_true", help="确认推送")
+    plan_commit.set_defaults(func=cmd_plan_commit)
 
     scale_scan = sub.add_parser("scale-scan", help="扫描附近 BLE 设备（用于识别体重秤）")
     scale_scan.add_argument("--timeout", type=float, default=10.0, help="扫描秒数")

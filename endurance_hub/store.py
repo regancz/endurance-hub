@@ -388,6 +388,11 @@ class Store:
         )
         self._commit()
 
+    def delete_event(self, external_id: str) -> bool:
+        cursor = self.conn.execute("DELETE FROM events WHERE external_id = ?", (external_id,))
+        self._commit()
+        return cursor.rowcount > 0
+
     # ---------- sync state ----------
 
     def record_sync(self, adapter: str, resource: str, watermark: str | None = None, error: str | None = None) -> None:

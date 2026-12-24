@@ -71,6 +71,15 @@ def load_config(path: str) -> dict:
             if not strava.get(key):
                 raise ConfigError(f"配置缺少或为空: strava.{key}")
 
+    mcp = config.get("mcp")
+    if mcp is not None:
+        if not isinstance(mcp, dict):
+            raise ConfigError("配置非法: mcp 必须是对象")
+        allow_write = mcp.get("allow_write", False)
+        if not isinstance(allow_write, bool):
+            raise ConfigError("配置非法: mcp.allow_write 必须是布尔值")
+        config["mcp"] = {"allow_write": allow_write}
+
     zwift = config.get("zwift")
     if zwift is not None:
         if not isinstance(zwift, dict):

@@ -22,11 +22,14 @@ def activities(store, oldest: str, newest: str, sport: str | None = None, limit:
     return [dict(row) for row in store.conn.execute(sql, params)]
 
 
-def events(store, oldest: str, newest: str) -> list[dict]:
-    rows = store.conn.execute(
-        "SELECT * FROM events WHERE local_date BETWEEN ? AND ? ORDER BY local_date", (oldest, newest)
-    )
-    return [dict(row) for row in rows]
+def events(store, oldest: str, newest: str, status: str | None = None) -> list[dict]:
+    sql = "SELECT * FROM events WHERE local_date BETWEEN ? AND ?"
+    params: list = [oldest, newest]
+    if status:
+        sql += " AND sync_status = ?"
+        params.append(status)
+    sql += " ORDER BY local_date"
+    return [dict(row) for row in store.conn.execute(sql, params)]
 
 
 def body_composition(store, oldest: str, newest: str) -> list[dict]:

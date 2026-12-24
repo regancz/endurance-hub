@@ -131,6 +131,17 @@ class IntervalsAdapter:
         data = self._json("PUT", f"/athlete/{self.user_id}/wellness/{date}", json=body)
         return data if isinstance(data, dict) else {}
 
+    def delete_events(self, external_ids: list[str]) -> int:
+        """Delete calendar events created by this application, matched by external_id."""
+        if not external_ids:
+            return 0
+        data = self._json(
+            "PUT",
+            f"/athlete/{self.user_id}/events/bulk-delete",
+            json=[{"external_id": external_id} for external_id in external_ids],
+        )
+        return int(data) if isinstance(data, int) else 0
+
     def upsert_events(self, events: list[dict]) -> list:
         if not events:
             return []
