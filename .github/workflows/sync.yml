@@ -70,3 +70,15 @@ jobs:
       - name: Report
         if: success()
         run: endurance doctor >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build daily report
+        if: success()
+        run: endurance report
+
+      - name: Upload daily report
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: endurance-report
+          path: reports/
+          if-no-files-found: ignore

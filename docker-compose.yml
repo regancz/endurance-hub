@@ -1,0 +1,9 @@
+services:
+  endurance-hub:
+    build: .
+    image: endurance-hub:0.4.0
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

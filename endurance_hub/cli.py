@@ -21,6 +21,8 @@ from .sources import (
     build_zwift,
 )
 from .store import Store
+from .timeutil import utc_now_iso
+from .web import render
 from .sync import run_sync
 
 
@@ -202,6 +204,33 @@ def cmd_plan_commit(args) -> int:
     return 1 if report["errors"] else 0
 
 
+def cmd_scale_read(args) -> int:
+    from .adapters import scale_ble
+    from .service.scale import record_reading
+
+    try:
+        reading = scale_ble.read_weight(args.address, timeout=args.timeout, decoder=args.decoder)
+    except scale_ble.BleError as e:
+        print(f"读取失败: {e}", file=sys.stderr)
+        return 1
+
+    config, ownership, store = _load(args)
+    try:
+        result = record_reading(store, ownership, reading)
+        pushed = False
+        if args.push:
+            build_garmin(config).push_body_composition(result["record"])
+            pushed = True
+    finally:
+        store.close()
+
+    print(
+        f"scale-read: decoder={reading.get('decoder')} weight={reading['weight_kg']}kg "
+        f"date={result['local_date']} wellness={sorted(result['wellness'])} pushed={pushed}"
+    )
+    return 0
+
+
 def cmd_race(args) -> int:
     _, _, store = _load(args)
     try:
@@ -232,6 +261,25 @@ def cmd_race(args) -> int:
         print(f"  gap: {gap}")
     for note in report["notes"]:
         print(f"  note: {note}")
+    return 0
+
+
+def cmd_report(args) -> int:
+    _, _, store = _load(args)
+    try:
+        date = args.date or datetime.date.today().isoformat()
+        snapshot = query.daily_snapshot(store, date)
+        assessment = recovery.assess(store, date)
+    finally:
+        store.close()
+
+    out = args.out or os.path.join("reports", f"{date}.html")
+    directory = os.path.dirname(out)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(out, "w", encoding="utf-8") as handle:
+        handle.write(render.report_page(snapshot, assessment, utc_now_iso()))
+    print(f"report: {out}")
     return 0
 
 
@@ -304,9 +352,21 @@ def main(argv: list[str] | None = None) -> int:
     race.add_argument("--json", action="store_true", help="输出 JSON")
     race.set_defaults(func=cmd_race)
 
+    report = sub.add_parser("report", help="生成自包含的静态 HTML 日报")
+    report.add_argument("--date", default=None, help="YYYY-MM-DD，默认今天")
+    report.add_argument("--out", default=None, help="输出路径，默认 reports/<date>.html")
+    report.set_defaults(func=cmd_report)
+
     scale_scan = sub.add_parser("scale-scan", help="扫描附近 BLE 设备（用于识别体重秤）")
     scale_scan.add_argument("--timeout", type=float, default=10.0, help="扫描秒数")
     scale_scan.set_defaults(func=cmd_scale_scan)
+
+    scale_read = sub.add_parser("scale-read", help="从体重秤读一次重量并落库")
+    scale_read.add_argument("--address", required=True, help="设备地址，来自 scale-scan")
+    scale_read.add_argument("--decoder", default=None, help="指定广播解码器，例如 mi-scale")
+    scale_read.add_argument("--timeout", type=float, default=15.0, help="连接/扫描秒数")
+    scale_read.add_argument("--push", action="store_true", help="同时推送到 Garmin")
+    scale_read.set_defaults(func=cmd_scale_read)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -90,3 +90,120 @@ def test_scan_without_bleak_raises(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", fake_import)
     with pytest.raises(scale_ble.BleError):
         scale_ble.scan(timeout=0.1)
+
+
+# ---------- decoders ----------
+
+
+def test_sig_weight_measurement_units():
+    assert scale_ble.decode_weight_measurement(bytes([0x00, 0x90, 0x57])) == {"weight_kg": 112.08}
+    assert scale_ble.decode_weight_measurement(bytes([0x01, 0x58, 0x1B]))["weight_kg"] == 31.751
+    assert scale_ble.decode_weight_measurement(b"\x00") is None
+
+
+def test_sig_weight_measurement_optional_fields():
+    payload = (
+        bytes([0x0E])
+        + (22416).to_bytes(2, "little")
+        + (2026).to_bytes(2, "little")
+        + bytes([12, 24, 8, 30, 0])
+        + bytes([7])
+        + (221).to_bytes(2, "little")
+        + (1780).to_bytes(2, "little")
+    )
+
+    result = scale_ble.decode_weight_measurement(payload)
+
+    assert result["measured_at"].startswith("2026-12-24T08:30")
+    assert result["user_id"] == 7
+    assert result["bmi"] == 22.1
+    assert result["height_m"] == 1.78
+
+
+def test_sig_weight_measurement_ignores_invalid_timestamp():
+    payload = bytes([0x02, 0x90, 0x57]) + (2026).to_bytes(2, "little") + bytes([13, 40, 8, 30, 0])
+    result = scale_ble.decode_weight_measurement(payload)
+    assert "measured_at" not in result
+    assert result["weight_kg"] == 112.08
+
+
+def test_mi_scale_layouts_and_rejections():
+    v1 = bytes([0x00, 0x90, 0x57] + [0] * 7)
+    v2 = bytes([0x20] + [0] * 8 + [0x50, 0x01, 0x90, 0x57])
+
+    assert scale_ble.decode_mi_scale(v1) == {"weight_kg": 112.08}
+    assert scale_ble.decode_mi_scale(v2) == {
+        "weight_kg": 112.08,
+        "impedance_ohm": 336,
+        "stabilised": True,
+    }
+    assert scale_ble.decode_mi_scale(bytes([0x02, 0x90, 0x57] + [0] * 7)) is None, "jin unit"
+    assert scale_ble.decode_mi_scale(bytes([0x00, 0x00, 0x00] + [0] * 7)) is None, "out of range"
+    assert scale_ble.decode_mi_scale(bytes([0x00] * 5)) is None, "unknown length"
+
+
+def test_mi_scale_is_opt_in():
+    assert "mi-scale" not in scale_ble.DECODERS
+    with pytest.raises(scale_ble.BleError):
+        scale_ble.enable_decoder("nope")
+
+    scale_ble.enable_decoder("mi-scale")
+    try:
+        advertisement = {"service_data": {scale_ble.BODY_COMPOSITION_UUID: "00905700000000000000"}}
+        assert scale_ble.decode(advertisement) == {"decoder": "mi-scale", "weight_kg": 112.08}
+    finally:
+        scale_ble.DECODERS.pop("mi-scale")
+
+
+# ---------- read_weight ----------
+
+
+def test_read_weight_prefers_the_sig_characteristic(monkeypatch):
+    monkeypatch.setattr(scale_ble, "_require_bleak", lambda: None)
+
+    async def fake_read(address, timeout):
+        return bytes([0x00, 0x90, 0x57])
+
+    monkeypatch.setattr(scale_ble, "_read_characteristic", fake_read)
+
+    assert scale_ble.read_weight("AA:BB") == {"decoder": "weight-measurement", "weight_kg": 112.08}
+
+
+def test_read_weight_falls_back_to_the_advertisement(monkeypatch):
+    monkeypatch.setattr(scale_ble, "_require_bleak", lambda: None)
+
+    async def no_characteristic(address, timeout):
+        raise scale_ble.BleError("no 0x2A9D")
+
+    async def fake_discover(timeout):
+        return [
+            {
+                "address": "AA:BB",
+                "service_data": {scale_ble.BODY_COMPOSITION_UUID: "00905700000000000000"},
+            }
+        ]
+
+    monkeypatch.setattr(scale_ble, "_read_characteristic", no_characteristic)
+    monkeypatch.setattr(scale_ble, "_discover", fake_discover)
+
+    reading = scale_ble.read_weight("aa:bb", decoder="mi-scale")
+    assert reading == {"decoder": "mi-scale", "weight_kg": 112.08}
+    scale_ble.DECODERS.pop("mi-scale", None)
+
+
+def test_read_weight_reports_missing_device_and_decoder(monkeypatch):
+    monkeypatch.setattr(scale_ble, "_require_bleak", lambda: None)
+
+    async def no_characteristic(address, timeout):
+        raise scale_ble.BleError("no 0x2A9D")
+
+    async def empty(timeout):
+        return []
+
+    monkeypatch.setattr(scale_ble, "_read_characteristic", no_characteristic)
+    monkeypatch.setattr(scale_ble, "_discover", empty)
+
+    with pytest.raises(scale_ble.BleError):
+        scale_ble.read_weight("AA:BB")
+    with pytest.raises(scale_ble.BleError):
+        scale_ble.read_weight("AA:BB", decoder="nope")

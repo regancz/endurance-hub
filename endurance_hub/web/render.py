@@ -53,12 +53,12 @@ def esc(value) -> str:
     return html.escape("" if value is None else str(value))
 
 
-def layout(title: str, body: str) -> str:
+def layout(title: str, body: str, nav: bool = True) -> str:
     return (
         "<!doctype html><html lang=\"zh\"><head><meta charset=\"utf-8\">"
         f"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         f"<title>{esc(title)} · endurance-hub</title><style>{CSS}</style></head>"
-        f"<body>{NAV}{body}</body></html>"
+        f"<body>{NAV if nav else ''}{body}</body></html>"
     )
 
 
@@ -139,7 +139,7 @@ def _table(headers: list[str], rows: list[list[str]], empty: str) -> str:
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
-def snapshot_page(snapshot: dict, assessment: dict) -> str:
+def _snapshot_body(snapshot: dict, assessment: dict) -> str:
     date = snapshot["date"]
     signals = [
         [
@@ -193,7 +193,17 @@ def snapshot_page(snapshot: dict, assessment: dict) -> str:
         + _table(["日期", "类型", "项目", "名称", "来源"], event_rows, "当日无计划")
         + "</div>"
     )
-    return layout(date, body)
+    return body
+
+
+def snapshot_page(snapshot: dict, assessment: dict) -> str:
+    return layout(snapshot["date"], _snapshot_body(snapshot, assessment))
+
+
+def report_page(snapshot: dict, assessment: dict, generated_at: str) -> str:
+    """Self-contained daily report: no navigation, no server required."""
+    body = _snapshot_body(snapshot, assessment) + f'<p class="muted">生成于 {esc(generated_at)}</p>'
+    return layout(snapshot["date"], body, nav=False)
 
 
 def trends_page(trends: dict) -> str:

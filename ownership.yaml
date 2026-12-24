@@ -21,8 +21,8 @@ wellness:
   avgSleepingHR: { priority: [garmin], write_to: [intervals], conflict: owner_wins }
   respiration:   { priority: [garmin], write_to: [intervals], conflict: owner_wins }
   readiness:     { priority: [garmin], write_to: [intervals], conflict: owner_wins }
-  weight:        { priority: [manual, xiaomi, garmin], write_to: [intervals], conflict: owner_wins }
-  bodyFat:       { priority: [manual, xiaomi, garmin], write_to: [intervals], conflict: owner_wins }
+  weight:        { priority: [manual, xiaomi, ble, garmin], write_to: [intervals], conflict: owner_wins }
+  bodyFat:       { priority: [manual, xiaomi, ble, garmin], write_to: [intervals], conflict: owner_wins }
   # Read from Garmin since v0.2 (parsers not yet verified against a live account),
   # with Intervals.icu as fallback. Not written back: ICU already receives these
   # from Garmin's own sync.
@@ -37,8 +37,8 @@ wellness:
   rampRate:      { priority: [intervals], conflict: owner_wins }
 
 body_composition:
-  weight:        { priority: [xiaomi], write_to: [garmin], conflict: owner_wins }
-  bodyFat:       { priority: [xiaomi], write_to: [garmin], conflict: owner_wins }
+  weight:        { priority: [xiaomi, ble], write_to: [garmin], conflict: owner_wins }
+  bodyFat:       { priority: [xiaomi, ble], write_to: [garmin], conflict: owner_wins }
   muscleMass:    { priority: [xiaomi], write_to: [garmin], conflict: owner_wins }
   bodyWater:     { priority: [xiaomi], write_to: [garmin], conflict: owner_wins }
   boneMass:      { priority: [xiaomi], write_to: [garmin], conflict: owner_wins }

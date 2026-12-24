@@ -44,6 +44,20 @@ def test_pages_escape_untrusted_values(store):
     assert "&lt;script&gt;" in page
 
 
+def test_report_page_is_self_contained(store, ownership):
+    store.apply_wellness_field("2026-12-24", "readiness", 35, "garmin", FETCHED, ownership)
+    snapshot = query.daily_snapshot(store, "2026-12-24")
+    assessment = recovery.assess(store, "2026-12-24")
+
+    page = render.report_page(snapshot, assessment, "2026-12-24T02:00:00")
+
+    assert "<nav>" not in page
+    assert "<style>" in page, "CSS must be inlined"
+    assert "生成于 2026-12-24T02:00:00" in page
+    assert "2026-12-24" in page
+    assert "<nav>" in render.snapshot_page(snapshot, assessment)
+
+
 def test_trends_and_sources_pages(store, ownership):
     store.apply_wellness_field("2026-12-23", "hrv", 51, "intervals", FETCHED, ownership)
     store.apply_wellness_field("2026-12-24", "hrv", 48, "intervals", FETCHED, ownership)
