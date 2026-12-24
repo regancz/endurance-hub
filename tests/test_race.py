@@ -28,9 +28,12 @@ def seed_activity(store, source_id, date, distance_m, sport="cycling"):
 
 
 def seed_weeks(store, weeks=8, per_week=3, distance_m=30_000, sport="cycling"):
-    for week in range(weeks):
+    """Seed sessions on Mon/Wed/Fri of the last `weeks` completed ISO weeks."""
+    monday = TODAY - datetime.timedelta(days=TODAY.weekday())
+    for week in range(1, weeks + 1):
+        week_monday = monday - datetime.timedelta(days=7 * week)
         for index in range(per_week):
-            date = (TODAY - datetime.timedelta(days=week * 7 + index * 2)).isoformat()
+            date = (week_monday + datetime.timedelta(days=index * 2)).isoformat()
             seed_activity(store, f"{sport}-{week}-{index}", date, distance_m, sport)
 
 
@@ -76,6 +79,18 @@ def test_fitness_is_scored_against_the_distance(store, ownership):
 
     assert fitness["score"] == pytest.approx(0.5, abs=0.01)
     assert any("CTL" in gap for gap in report["gaps"])
+
+
+def test_current_week_is_excluded_from_consistency(store, ownership):
+    seed_weeks(store)
+    for index in range(3):
+        seed_activity(store, f"current-{index}", TODAY.isoformat(), 10_000)
+
+    report = assess(store)
+    consistency = next(c for c in report["components"] if c["name"] == "consistency")
+
+    assert consistency["target"] == 8
+    assert consistency["score"] == 1.0, "an in-progress week must not cost consistency"
 
 
 def test_only_the_target_sport_counts(store, ownership):

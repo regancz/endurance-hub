@@ -81,7 +81,10 @@ def assess_race(
         raise RaceError("event_date 必须晚于今天")
 
     days_to_event = (event - today).days
-    oldest = (today - datetime.timedelta(days=WINDOW_DAYS - 1)).isoformat()
+    # Align the window to whole ISO weeks so no partial week can be judged.
+    window_start = today - datetime.timedelta(days=WINDOW_DAYS - 1)
+    window_start -= datetime.timedelta(days=window_start.weekday())
+    oldest = window_start.isoformat()
     newest = today.isoformat()
 
     rows = store.conn.execute(
@@ -122,15 +125,23 @@ def assess_race(
             continue
         day = datetime.date.fromisoformat(row["local_date"])
         weeks[day.isocalendar()[:2]] += 1
-    consistent = sum(1 for count in weeks.values() if count >= CONSISTENCY_SESSIONS_PER_WEEK)
-    window_weeks = WINDOW_DAYS // 7
+
+    # The current week is still in progress, so it is excluded from both sides.
+    current_week = today.isocalendar()[:2]
+    total_weeks = (today - window_start).days // 7
+    completed_weeks = max(total_weeks, 1)
+    consistent = sum(
+        1
+        for key, count in weeks.items()
+        if key != current_week and count >= CONSISTENCY_SESSIONS_PER_WEEK
+    )
     components.append(
         _component(
             "consistency",
             consistent,
-            window_weeks,
-            consistent / window_weeks,
-            f"{window_weeks} 周里有 {consistent} 周达到每周 {CONSISTENCY_SESSIONS_PER_WEEK} 次以上",
+            completed_weeks,
+            consistent / completed_weeks,
+            f"最近 {completed_weeks} 个完整周里有 {consistent} 周达到每周 {CONSISTENCY_SESSIONS_PER_WEEK} 次以上",
         )
     )
 
